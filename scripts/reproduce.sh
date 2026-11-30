@@ -37,7 +37,7 @@ step "build ($B)"
 make -C "$ROOT/src" -j"$JOBS" B="$B" all
 
 # results/ is generated: clear what this script writes so nothing stale survives
-rm -rf "$RES"/*.csv "$RES"/*.json "$RES"/tests.log "$RES"/REPORT.md "$RES"/sensitivity "$RES"/figures "$RES"/logs
+rm -rf "$RES"/*.csv "$RES"/*.json "$RES"/tests.log "$RES"/REPORT.md "$RES"/llm_kv.md "$RES"/sensitivity "$RES"/figures "$RES"/logs
 mkdir -p "$RES/sensitivity" "$RES/logs"
 cd "$ROOT/src"   # the binaries' default paths are relative to src/
 
@@ -54,10 +54,14 @@ run resnet50_mem1     "$B/resnet" --depth 50  --latency "$LAT" --out "$RES/sensi
 run resnet50_sxm14    "$B/resnet" --depth 50  --latency "$LAT" --out "$RES/sensitivity" --tag _sxm14 --sxm-hops 14
 run resnet50_nooverlap "$B/resnet" --depth 50 --latency "$LAT" --out "$RES/sensitivity" --tag _nooverlap --no-layer-overlap
 run roofline          "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS"
-run roofline_iw10     "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_iw10.csv --lat mxm_iw=10 \
-                      --place "weights next to MXM with a 10-cycle IW (MEM28-43)":28:43:0:27
+# Every run uses the table's IW = 10 [A, fitted to paper Fig. 9, not measured]. The two *_iw1 runs
+# repeat the earlier 1-cycle IW for comparison only; no headline number uses them.
 run roofline_wide     "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_wide_weights.csv \
                       --place "weights over 32 slices (MEM12-43):12:43:0:11"
+run roofline_iw1      "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_iw1.csv --lat mxm_iw=1 \
+                      --place "weights next to MXM (MEM28-43), IW = 1:28:43:0:27"
+run roofline_wide_iw1 "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_wide_weights_iw1.csv --lat mxm_iw=1 \
+                      --place "weights over 32 slices (MEM12-43), IW = 1:12:43:0:11"
 fail=0
 for p in "${pids[@]}"; do wait "$p" || fail=1; done
 for f in "$RES"/logs/*.log; do printf '\n--- %s\n' "$(basename "$f")"; grep -E 'simulated|BIT-EXACT|MISMATCH|PROJECTION|violation' "$f" | head -6 || true; done
@@ -65,6 +69,9 @@ if [ "$fail" -ne 0 ]; then echo "error: a run failed (see results/logs/)" >&2; e
 
 step "latency sweep (each [A] latency halved and doubled, ResNet-50)"
 "$PYTHON" -I "$ROOT/scripts/sensitivity.py" --bin "$B/resnet" --results "$RES" --latency "$LAT" --jobs "$JOBS"
+
+step "LLM KV cache and weight-swap cost (planning/llm-plan-kv-and-swap.md)"
+"$PYTHON" -I "$ROOT/scripts/llm_kv.py" --bin "$B/roofline" --results "$RES" --latency "$LAT" --jobs "$JOBS"
 
 step "figures and report"
 "$PYTHON" -I "$ROOT/scripts/plots.py"

@@ -39,7 +39,9 @@ simulator checks the scheduler's choices independently.
   (pseudo-dual-port).
 * **MXM [P/I].** 4 planes (W0, W1, E0, E1), each a 320 x 320 int8 weight array. LW streams a tile
   into the plane's buffer (20 issues x 16 streams = 320 rows; the buffer is ready LW d_func [A]
-  after the last issue), IW copies buffer -> array and the weights are usable IW d_func [A] later,
+  after the last issue), IW copies buffer -> array and the weights are usable IW d_func [A] later
+  (10 cycles: an assumption fitted to the paper's Fig. 9 roofline, not measured or published; it
+  was 1 before 29 Nov 2026, see `results/REPORT.md`),
   ABC multiplies one activation vector per issue with d_func 20 [I], emitting 4 int32 byte planes.
   The compiler spaces LW -> IW -> ABC by these latencies and the simulator checks them, so
   `--lat mxm_lw=N` / `--lat mxm_iw=N` change the schedule.

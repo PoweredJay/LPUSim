@@ -1,12 +1,12 @@
 key,instruction,tag,unit,assumed,baseline_cycles,half_cycles,double_cycles,swing_cycles
-sxm_hops,SXM crossing,A,hops,4,49482,49283,49880,597
-vxm_mul,VXM mul,A,cycles,2,49482,49479,49682,203
-vxm_add,VXM add,A,cycles,1,49482,,49606,124
-mem_read,MEM read,A,cycles,1,49482,,49557,75
-mem_gather,MEM gather,A,cycles,2,49482,49458,49530,72
-vxm_convert,VXM convert,A,cycles,1,49482,,49524,42
-vxm_relu,VXM relu,A,cycles,1,49482,,49522,40
-mxm_iw,MXM install weights (IW),A,cycles,1,49482,,49514,32
-mxm_lw,MXM load weights (LW),A/P,cycles,1,49482,,49497,15
-mem_write,MEM write,A,cycles,1,49482,,49488,6
-vxm_max,VXM max,A,cycles,1,49482,,49486,4
+mxm_iw,MXM install weights (IW),A,cycles,10,49885,49616,50353,737
+sxm_hops,SXM crossing,A,hops,4,49885,49694,50244,550
+vxm_mul,VXM mul,A,cycles,2,49885,49845,50050,205
+vxm_add,VXM add,A,cycles,1,49885,,49992,107
+mem_read,MEM read,A,cycles,1,49885,,49959,74
+mem_gather,MEM gather,A,cycles,2,49885,49862,49931,69
+vxm_convert,VXM convert,A,cycles,1,49885,,49927,42
+vxm_relu,VXM relu,A,cycles,1,49885,,49925,40
+mxm_lw,MXM load weights (LW),A/P,cycles,1,49885,,49900,15
+vxm_max,VXM max,A,cycles,1,49885,,49889,4
+mem_write,MEM write,A,cycles,1,49885,,49886,1

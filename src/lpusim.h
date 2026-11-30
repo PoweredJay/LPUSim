@@ -196,8 +196,13 @@ struct LatencyTable {
     Lat vxm_relu{1, 0, 1, "A", "default"};
     Lat vxm_max{1, 0, 1, "A", "default"};
     Lat mxm_lw{1, 0, 1, "A", "LW: 1 issue per cycle, Repeat 20 = one plane"};
-    Lat mxm_iw{1, 0, 1, "A", "IW from LW buffer (T5)"};
+    // IW = 10 is an ASSUMPTION fitted to the paper's Fig. 9 (64-4,090 ops/B), not measured or
+    // published; it was 1 before 29 Nov 2026 (results/roofline_iw1.csv keeps that comparison).
+    Lat mxm_iw{10, 0, 1, "A", "IW from LW buffer (T5); 10 fitted to paper Fig. 9, not measured"};
     Lat mxm_abc{20, 0, 1, "I", "ABC d_func 20 (HC34, T1)"};
+    // EXPERIMENT (default 0 = off): cycles after a plane's last ABC issue before its next IW may
+    // issue (array drain between back-to-back rounds). Only on the compute chain, not the LW chain.
+    Lat mxm_drain{0, 0, 1, "A", "experiment: ABC end -> next IW gap; 0 = off"};
     Lat icu_ifetch{1, 0, 1, "Ours", "Ifetch: one 320 B vector per issue; chunk j lands j cycles later"};
     int sync_cycles = 35;   // [P] p.152 Notify->Sync, program preamble
     int stagger = 19;       // [P] Fig. 6: superlane 19 finishes 19 cycles after superlane 0

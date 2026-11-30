@@ -176,6 +176,7 @@ bool LatencyTable::load_csv(const std::string& path, std::string* log) {
             if (any) {
                 k.lat->tag = c[12].empty() ? "A" : c[12];
                 k.lat->source = "instruction-timing-table.xlsx (" + c[1] + (c[2].empty() ? "" : " " + c[2]) + ")";
+                if (c.size() > 14 && !c[14].empty()) k.lat->source += "; " + c[14];   // notes column
                 if (log) *log += "latency table: " + c[0] + " " + c[1] + " " + c[2] + " from CSV\n";
             }
         }
@@ -209,7 +210,7 @@ Lat* LatencyTable::find(const std::string& name) {
         {"mem_read", &mem_read},       {"mem_write", &mem_write}, {"mem_gather", &mem_gather},
         {"vxm_add", &vxm_add},         {"vxm_mul", &vxm_mul},     {"vxm_convert", &vxm_convert},
         {"vxm_relu", &vxm_relu},       {"vxm_max", &vxm_max},     {"mxm_lw", &mxm_lw},
-        {"mxm_iw", &mxm_iw},           {"mxm_abc", &mxm_abc},
+        {"mxm_iw", &mxm_iw},           {"mxm_abc", &mxm_abc},     {"mxm_drain", &mxm_drain},
     };
     for (const auto& [n, L] : table)
         if (name == n) return L;
