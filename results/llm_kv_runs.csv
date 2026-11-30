@@ -1,35 +1,38 @@
-model,phase,op,context,M,K,N,tiles,cycles_iw1,cycles,swap_cycles
-toy,decode,QKV projection (+RoPE copies),,1,320,1600,5,162,180,18
-toy,decode,O projection,,1,320,320,1,124,126,2
-toy,decode,gate+up projection,,1,320,1920,6,183,201,18
-toy,decode,down projection,,1,960,320,3,138,147,9
-toy,decode,lm_head part 1,,1,320,3200,10,228,255,27
-toy,decode,V^T append (transpose tail),,320,320,320,1,246,255,9
-toy,decode,scores K q,64,5,320,320,1,167,176,9
-toy,decode,output V^T p,64,5,320,320,1,167,176,9
-toy,decode,scores K q,320,5,320,320,1,167,176,9
-toy,decode,output V^T p,320,5,320,320,1,167,176,9
-toy,prefill,V^T from X as weights,64,320,320,320,1,246,255,9
-toy,prefill,scores K q,64,320,320,320,1,246,255,9
-toy,prefill,output V^T p,64,320,320,320,1,246,255,9
-toy,prefill,V^T from X as weights,320,320,320,320,1,246,255,9
-toy,prefill,scores K q,320,1600,320,320,1,566,575,9
-toy,prefill,output V^T p,320,1600,320,320,1,566,575,9
-smollm-135m,decode,QKV projection (+RoPE copies),,1,640,2240,14,247,283,36
-smollm-135m,decode,O projection,,1,960,640,6,160,178,18
-smollm-135m,decode,gate+up projection,,1,640,3200,20,312,357,45
-smollm-135m,decode,down projection,,1,1600,640,10,235,250,15
-smollm-135m,decode,lm_head part 1,,1,640,12800,80,1022,1163,141
-smollm-135m,decode,lm_head part 2,,1,640,12800,80,1022,1163,141
-smollm-135m,decode,lm_head part 3,,1,640,12800,80,1022,1163,141
-smollm-135m,decode,lm_head part 4,,1,640,10880,68,828,981,153
-smollm-135m,decode,V^T append (transpose tail),,192,320,320,1,214,223,9
-smollm-135m,decode,scores K q,320,9,320,320,1,168,177,9
-smollm-135m,decode,output V^T p,320,9,320,320,1,168,177,9
-smollm-135m,decode,scores K q,1024,9,320,1280,4,155,164,9
-smollm-135m,decode,output V^T p,1024,9,1280,320,4,150,156,6
-smollm-135m,decode,scores K q,2048,9,320,2240,7,197,215,18
-smollm-135m,decode,output V^T p,2048,9,2240,320,7,225,231,6
-smollm-135m,prefill,V^T from X as weights,128,192,640,320,2,247,252,5
-smollm-135m,prefill,scores K q,128,1152,320,320,1,454,463,9
-smollm-135m,prefill,output V^T p,128,1152,320,320,1,454,463,9
+model,phase,op,context,M,K,N,tiles,cycles_free_swap,cycles,swap_cycles
+toy,decode,QKV projection (+RoPE copies),,1,320,1600,5,162,163,1
+toy,decode,O projection,,1,320,320,1,124,124,0
+toy,decode,gate+up projection,,1,320,1920,6,183,183,0
+toy,decode,down projection,,1,960,320,3,138,138,0
+toy,decode,lm_head part 1,,1,320,3200,10,228,228,0
+toy,decode,V^T append (transpose tail),,320,320,320,1,246,246,0
+toy,decode,scores K q,64,5,320,320,1,167,167,0
+toy,decode,output V^T p,64,5,320,320,1,167,167,0
+toy,decode,scores K q,320,5,320,320,1,167,167,0
+toy,decode,output V^T p,320,5,320,320,1,167,167,0
+toy,prefill,V^T from X as weights,64,320,320,320,1,246,246,0
+toy,prefill,scores K q,64,320,320,320,1,246,246,0
+toy,prefill,output V^T p,64,320,320,320,1,246,246,0
+toy,prefill,V^T from X as weights,320,320,320,320,1,246,246,0
+toy,prefill,scores K q,320,1600,320,320,1,566,566,0
+toy,prefill,output V^T p,320,1600,320,320,1,566,566,0
+smollm-135m,decode,QKV projection (+RoPE copies),,1,640,2240,14,247,248,1
+smollm-135m,decode,O projection,,1,960,640,6,160,161,1
+smollm-135m,decode,gate+up projection,,1,640,3200,20,312,312,0
+smollm-135m,decode,down projection,,1,1600,640,10,235,236,1
+smollm-135m,decode,lm_head part 1,,1,640,12800,80,1022,1022,0
+smollm-135m,decode,lm_head part 2,,1,640,12800,80,1022,1022,0
+smollm-135m,decode,lm_head part 3,,1,640,12800,80,1022,1022,0
+smollm-135m,decode,lm_head part 4,,1,640,10880,68,828,828,0
+smollm-135m,decode,V^T append (transpose tail),,192,320,320,1,214,214,0
+smollm-135m,decode,scores K q,320,9,320,320,1,168,168,0
+smollm-135m,decode,output V^T p,320,9,320,320,1,168,168,0
+smollm-135m,decode,scores K q,1024,9,320,1280,4,155,155,0
+smollm-135m,decode,output V^T p,1024,9,1280,320,4,150,150,0
+smollm-135m,decode,scores K q,2048,9,320,2240,7,197,197,0
+smollm-135m,decode,output V^T p,2048,9,2240,320,7,225,225,0
+smollm-135m,prefill,V^T from X as weights,128,192,640,320,2,247,247,0
+smollm-135m,prefill,scores K q,128,1152,320,320,1,454,454,0
+smollm-135m,prefill,output V^T p,128,1152,320,320,1,454,454,0
+smollm-135m,prefill,V^T from X as weights,1280,192,640,1280,8,528,548,20
+smollm-135m,prefill,scores K q,1280,2048,320,1280,4,2194,2194,0
+smollm-135m,prefill,output V^T p,1280,2048,1280,320,4,2189,2189,0

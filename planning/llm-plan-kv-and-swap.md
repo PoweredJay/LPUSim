@@ -6,9 +6,9 @@ Neal (b, d) and Raidul (e); the places where this design affects them are marked
 Every cycle count below is a simulated, bit-exact run (`make llm`, about 5 s), written to
 `results/llm_kv.md` and `results/llm_kv_runs.csv`. Each run is one matmul, compiled and scheduled
 on its own, with weight tiles that stream from MEM by LW and are installed by IW. A K or Vᵀ cache
-tile is loaded the same way. **Every number uses the weight swap IW = 10 cycles. That is an
-assumption [A]: it was fitted to the paper's Fig. 9, not measured.** Each table also gives the
-IW = 1 result next to it.
+tile is loaded the same way. **Every number uses the project's weight-swap model: IW = 1 cycle, and
+a plane may not swap until 20 cycles after its last multiply (the drain). Both are assumptions [A],
+not fitted to the paper.** Each table also gives the result with a free swap (IW = 1, no drain).
 
 Model shapes are in `planning/llm_configs.json`. SmolLM-135M comes from its Hugging Face config. The
 toy entry is a stand-in (multiples of 320, as on the 11/18 slides): d_model 320, 2 layers, 5 heads
@@ -83,13 +83,13 @@ rate.
 7. O projection, residual, RMSNorm, gate+up, SiLU, down, residual. All weight tiles are re-streamed
    every token: decode is the M = 1 end of the roofline.
 
-### Measured cost per token (SmolLM-135M, IW = 10 [A], 1 GHz)
+### Measured cost per token (SmolLM-135M, swap model above, 1 GHz)
 
 | context | weight streaming | attention (scores + output + Vᵀ append) | tokens/s @ 1 GHz | @ 0.9 GHz |
 |---:|---:|---:|---:|---:|
-| 320 | 36,510 cycles | 17,310 (32%) | 18,580 | 16,722 |
-| 1,024 | 36,510 | 16,290 (31%) | 18,939 | 17,045 |
-| 2,048 | 36,510 | 20,070 (35%) | 17,674 | 15,907 |
+| 320 | 32,604 cycles | 16,500 (34%) | 20,365 | 18,328 |
+| 1,024 | 32,604 | 15,570 (32%) | 20,758 | 18,682 |
+| 2,048 | 32,604 | 19,080 (37%) | 19,348 | 17,414 |
 
 These are first-order estimates for checking the layout, not the (e) results:
 - Each matmul is a separate program, so the sums are **upper bounds**. On ResNet-50, letting layers
@@ -97,7 +97,7 @@ These are first-order estimates for checking the layout, not the (e) results:
 - They **leave out the VXM work**: RMSNorm, RoPE, softmax, SiLU and the residual adds.
 
 **→ (e):** Raidul's per-operator breakdown replaces these with a full program and adds the VXM ops.
-The Vᵀ append is a fixed 223 cycles per layer per token (6.7K cycles per token over 30 layers),
+The Vᵀ append is a fixed 214 cycles per layer per token (6.4K cycles per token over 30 layers),
 the largest single attention cost below about 1,000 tokens. That makes it the first thing to
 optimize, for example by spreading its 192 ABCs over 4 planes or batching the transpose.
 
@@ -122,40 +122,29 @@ fallbacks:
 
 Prefill installs runtime data as MXM weights: the prompt X (to make Vᵀ without the SXM), K tiles
 (scores) and Vᵀ tiles (output). Decode installs K, Vᵀ and the staging tile S. Each install is an
-LW + IW on the attention path. The tables report **swap = cycles(IW = 10) − cycles(IW = 1)** for the
-same program, which is the part of the swap the schedule can't hide.
+LW + IW on the attention path. The tables report **swap = cycles(swap model) − cycles(free swap)**
+for the same program, which is the part of the swap the schedule can't hide.
 
-**Decode, SmolLM-135M, per layer per token:**
+**Result: the swap is almost entirely hidden on the attention path.** In the swap model the only
+cost that can reach the critical path is the 20-cycle drain, and it is exposed only when a plane
+runs two multiply rounds back to back with enough rows that the next tile is already waiting.
 
-| op | tiles installed | IW = 1 | IW = 10 | swap |
-|---|---:|---:|---:|---:|
-| scores K q, 2,048 context | 7 | 197 | 215 | +18 |
-| output Vᵀ p, 2,048 context | 7 | 225 | 231 | +6 |
-| Vᵀ append (transpose tail) | 1 | 214 | 223 | +9 |
+* **Decode: 0 cycles** on every attention op (scores, output, Vᵀ append) at every context, for both
+  models, and at most 1 cycle per weight projection. Decode streams few rows per tile (M = 9 q
+  heads), so a plane always waits longer for its next tile than the drain lasts.
+* **Prefill, prompts up to 320 tokens: 0 cycles.** Each attention matmul installs at most one tile
+  per plane, so there is no second round for the drain to delay.
+* **Prefill, 1,280-token prompt (SmolLM): +20 cycles (3.8%)** for building Vᵀ from X (8 tiles,
+  so two rounds per plane, 192 rows each); scores and output still 0 (4 tiles, one per plane).
+  Longer prompts have more rounds per plane and pay 20 cycles per extra round. Prompts of 1,600
+  tokens and longer don't fit the single-matmul test harness yet, so that cost is not measured.
 
-Per token over 30 layers, the swap on the attention path is **+720 to +990 cycles**: 1.4 to 1.7% of
-the token, or 1.9% for the toy. The swap stays small because decode is limited by LW read ports. The
-other plane's 20-cycle LW hides most of a 10-cycle IW, so only 5 to 18 cycles per matmul are
-exposed, whether the matmul installs 1 tile or 7.
-
-**Prefill, per layer:**
-
-| model, prompt | op | tiles | IW = 1 | IW = 10 | swap |
-|---|---|---:|---:|---:|---:|
-| SmolLM, 128 | Vᵀ from X as weights | 2 | 247 | 252 | +5 |
-| SmolLM, 128 | scores | 1 | 454 | 463 | +9 |
-| SmolLM, 128 | output | 1 | 454 | 463 | +9 |
-| toy, 320 | Vᵀ from X as weights | 1 | 246 | 255 | +9 |
-| toy, 320 | scores (M = 1,600) | 1 | 566 | 575 | +9 |
-| toy, 320 | output (M = 1,600) | 1 | 566 | 575 | +9 |
-
-In prefill the swap costs about 9 cycles per attention matmul, 2 to 4% of each one. It's small
-because each installed tile is reused across many query rows.
-
-**Caveat for the advisor.** Whatever IW is, it's the swap latency that moves this number: with
-IW = 1 there's almost no swap cost. Since IW = 10 is fitted (the roofline section of
-`results/REPORT.md` shows no single IW fits the whole of Fig. 9), read these swap costs as "what a
-~10-cycle swap would cost," not as a property of the chip.
+**Caveat for the advisor.** This replaces the earlier result (+1.4 to 1.7% per token), which came
+from IW = 10 fitted to Fig. 9. Under that model the swap also delayed the next weight load, which
+decode is limited by. The drain model does not, so the answer to (c) depends on which model is
+right; neither is measured on the chip. The drain value is also untested on the attention path in a
+full program: back-to-back attention matmuls on the same plane could expose it where these
+separate-program runs don't. → (e)
 
 ## Not done yet / open items
 
@@ -164,6 +153,7 @@ IW = 1 there's almost no swap cost. Since IW = 10 is fitted (the roofline sectio
 * **Not timed yet:** VXM ops (RMSNorm, RoPE, softmax, SiLU, divide). **→ (e)**
 * **One KV head group of ≤ 320 lanes.** Both models fit, but bigger models need several groups, and
   the script stops if a config needs more.
-* **No end-to-end check yet.** This is the layout and per-op timing. The functional decode (logits
-  checked against the PyTorch reference) comes next. **→ (b)** The reference should dump K, V and
-  the logits for each step so the cache contents can be checked as well.
+* **No end-to-end check of this KV-cache layout yet.** This is the layout and per-op timing. Raidul
+  now has a toy Llama running in the simulator (`make llama`); the next step is to run decode with
+  this cache layout there and check logits against the PyTorch reference. **→ (b)** The reference
+  should dump K, V and the logits for each step so the cache contents can be checked as well.

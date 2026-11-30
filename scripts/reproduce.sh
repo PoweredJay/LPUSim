@@ -54,14 +54,19 @@ run resnet50_mem1     "$B/resnet" --depth 50  --latency "$LAT" --out "$RES/sensi
 run resnet50_sxm14    "$B/resnet" --depth 50  --latency "$LAT" --out "$RES/sensitivity" --tag _sxm14 --sxm-hops 14
 run resnet50_nooverlap "$B/resnet" --depth 50 --latency "$LAT" --out "$RES/sensitivity" --tag _nooverlap --no-layer-overlap
 run roofline          "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS"
-# Every run uses the table's IW = 10 [A, fitted to paper Fig. 9, not measured]. The two *_iw1 runs
-# repeat the earlier 1-cycle IW for comparison only; no headline number uses them.
+# Every headline run uses the table's swap model [A, not fitted]: IW = 1 cycle, and a plane may not
+# swap until 20 cycles after its last ABC (drain). The *_iw1 and *_iw10 runs repeat the two earlier
+# models for comparison only (IW = 1 with no drain; IW = 10 fitted to Fig. 9, no drain).
 run roofline_wide     "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_wide_weights.csv \
                       --place "weights over 32 slices (MEM12-43):12:43:0:11"
-run roofline_iw1      "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_iw1.csv --lat mxm_iw=1 \
-                      --place "weights next to MXM (MEM28-43), IW = 1:28:43:0:27"
-run roofline_wide_iw1 "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_wide_weights_iw1.csv --lat mxm_iw=1 \
-                      --place "weights over 32 slices (MEM12-43), IW = 1:12:43:0:11"
+run roofline_iw1      "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_iw1.csv --lat mxm_iw=1 --lat mxm_drain=0 \
+                      --place "weights next to MXM (MEM28-43), IW = 1, no drain:28:43:0:27"
+run roofline_wide_iw1 "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_wide_weights_iw1.csv --lat mxm_iw=1 --lat mxm_drain=0 \
+                      --place "weights over 32 slices (MEM12-43), IW = 1, no drain:12:43:0:11"
+run roofline_iw10     "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_iw10.csv --lat mxm_iw=10 --lat mxm_drain=0 \
+                      --place "weights next to MXM (MEM28-43), IW = 10 fitted:28:43:0:27"
+run roofline_wide_iw10 "$B/roofline" --latency "$LAT" --out "$RES" --m "$MS" --csv roofline_wide_weights_iw10.csv --lat mxm_iw=10 --lat mxm_drain=0 \
+                      --place "weights over 32 slices (MEM12-43), IW = 10 fitted:12:43:0:11"
 fail=0
 for p in "${pids[@]}"; do wait "$p" || fail=1; done
 for f in "$RES"/logs/*.log; do printf '\n--- %s\n' "$(basename "$f")"; grep -E 'simulated|BIT-EXACT|MISMATCH|PROJECTION|violation' "$f" | head -6 || true; done

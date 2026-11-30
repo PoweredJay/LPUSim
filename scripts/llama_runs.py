@@ -22,7 +22,7 @@ PARAMS = [("mem_read", "MEM read"), ("mem_write", "MEM write"), ("mem_gather", "
           ("vxm_max", "VXM int max"), ("vxm_fp_add", "VXM fp32 add"), ("vxm_fp_mul", "VXM fp32 mul"),
           ("vxm_fp_minmax", "VXM fp32 min/max"), ("vxm_fp_cvt", "VXM int/fp32 convert"),
           ("vxm_fp_func", "VXM exp, tanh, rsqrt"), ("mxm_lw", "MXM load weights (LW)"),
-          ("mxm_iw", "MXM install weights (IW)")]
+          ("mxm_iw", "MXM install weights (IW)"), ("mxm_drain", "MXM drain before a swap")]
 
 
 def main():

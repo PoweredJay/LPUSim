@@ -1,0 +1,16 @@
+placement,M,ops_per_weight_byte,cycles,ops_per_cycle,tops_1ghz,peak_tops_1ghz,bit_exact,violations,ifetches,iq_underflows
+"weights over 32 slices (MEM12-43), IW = 10 fitted",1,2,258,12700.8,12.7008,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",2,4,262,25013.7,25.0137,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",4,8,270,48545.2,48.5452,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",8,16,286,91658.7,91.6587,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",16,32,318,164870,164.87,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",32,64,342,306601,306.601,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",64,128,450,466034,466.034,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",100,200,594,551650,551.65,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",128,256,706,594094,594.094,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",256,512,1218,688720,688.72,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",320,640,1474,711381,711.381,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",400,800,1794,730613,730.613,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",512,1024,2242,748315,748.315,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",1024,2048,4290,782155,782.155,819.2,1,0,0,0
+"weights over 32 slices (MEM12-43), IW = 10 fitted",2048,4096,8386,800249,800.249,819.2,1,0,0,0
