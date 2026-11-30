@@ -202,8 +202,16 @@ struct LatencyTable {
     Lat vxm_fp_cvt{1, 0, 1, "A", "default: int <-> fp32"};
     Lat vxm_fp_func{8, 0, 1, "A", "default: fp32 exp, tanh, rsqrt"};
     Lat mxm_lw{1, 0, 1, "A", "LW: 1 issue per cycle, Repeat 20 = one plane"};
-    Lat mxm_iw{1, 0, 1, "A", "IW from LW buffer (T5)"};
+    // Weight-swap model (30 Nov 2026) [A]: IW takes 1 cycle, but a plane may not swap until mxm_drain
+    // cycles after its last ABC issue, i.e. until that vector has left the array (20 = ABC d_func).
+    // Neither value is fitted to the paper. From 29-30 Nov the model was IW = 10 with no drain, fitted
+    // to Fig. 9 (results/roofline_iw10*.csv keep that comparison).
+    Lat mxm_iw{1, 0, 1, "A", "IW from LW buffer (T5); 1 cycle, not measured"};
     Lat mxm_abc{20, 0, 1, "I", "ABC d_func 20 (HC34, T1)"};
+    // Drain: cycles after a plane's last ABC issue ends before its next IW may issue. It sits only on
+    // the compute chain (ABC -> IW), not on the weight-load chain (IW -> LW), so it is hidden when a
+    // round is short and the plane is waiting for its next tile anyway.
+    Lat mxm_drain{20, 0, 1, "A", "IW waits for the last ABC to leave the array (= ABC d_func 20); not fitted"};
     Lat icu_ifetch{1, 0, 1, "Ours", "Ifetch: one 320 B vector per issue; chunk j lands j cycles later"};
     int sync_cycles = 35;   // [P] p.152 Notify->Sync, program preamble
     int stagger = 19;       // [P] Fig. 6: superlane 19 finishes 19 cycles after superlane 0
@@ -342,6 +350,7 @@ private:
         std::vector<std::int8_t> buf = std::vector<std::int8_t>(kLanes * kLanes, 0);
         std::int64_t buf_ready = 0;   // first cycle an IW may read the LW buffer (last LW + its d_func)
         std::int64_t w_ready = 0;     // first cycle an ABC may use the weights (IW + its d_func)
+        std::int64_t abc_end = -(1LL << 40);   // cycle after this plane's last ABC issue
     };
 
     void violation(std::int64_t cycle, int q, const std::string& what);

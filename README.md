@@ -19,14 +19,22 @@ host I/O excluded, Sync preamble and superlane stagger included.
 
 | model | cycles | IPS @ 0.9 GHz (nominal) | latency @ 0.9 GHz | IPS @ 1 GHz | paper | check |
 |---|---|---|---|---|---|---|
-| ResNet-50 | 49,482 | 18,188 | 55.0 us | 20,209 | 20.4K IPS, "< 49 us" (measured, clock not stated) | bit-exact, 0 violations, 0 IQ underflows |
-| ResNet-101 | 80,219 | 11,219 | 89.1 us | 12,466 | 14.3K (projected) | timing-only projection |
-| ResNet-152 | 112,723 | 7,984 | 125.2 us | 8,871 | 10.7K (projected) | timing-only projection |
+| ResNet-50 | 50,041 | 17,985 | 55.6 us | 19,984 | 20.4K IPS, "< 49 us" (measured, clock not stated) | bit-exact, 0 violations, 0 IQ underflows |
+| ResNet-101 | 80,898 | 11,125 | 89.9 us | 12,361 | 14.3K (projected) | timing-only projection |
+| ResNet-152 | 113,649 | 7,919 | 126.3 us | 8,799 | 10.7K (projected) | timing-only projection |
+
+**One weight-swap model everywhere [A], not fitted to the paper.** IW takes 1 cycle, but a plane may
+not swap weights until 20 cycles after its last multiply (the drain: the time that vector takes to
+leave the array, equal to the ABC latency). Every result in this README and in `results/REPORT.md`
+(ResNet, roofline, sensitivity, LLM) uses it. Both values are set in
+`planning/instruction-timing-table.xlsx` (MXM rows "IW (from LW buffer)" and "IW wait after last ABC
+(drain)"). History: IW = 1 with no drain until 29 Nov 2026, then IW = 10 fitted to the paper's Fig. 9
+on 29-30 Nov; both survive only as labeled roofline comparison sweeps.
 
 Ifetch on ResNet-50: one refill is Ifetch + Repeat 1 = two 320 B text vectors (640 B), with bytes
-landing at 16 B per cycle (40 cycles per refill; timing model [Ours]). 195 refills on 53 IQs bring
-73.6 KB of text from 369 MEM words (369 read-port cycles), with 0 underflows and 0 overflows checked
-per 16 B chunk. ResNet-101/152: 518 and 885 refills, also 0/0. See `ARCHITECTURE.md` section 6.
+landing at 16 B per cycle (40 cycles per refill; timing model [Ours]). 192 refills on 53 IQs bring
+73.8 KB of text from 363 MEM words (363 read-port cycles), with 0 underflows and 0 overflows checked
+per 16 B chunk. ResNet-101/152: 516 and 888 refills, also 0/0. See `ARCHITECTURE.md` section 6.
 
 The ResNet-50 match to the paper is close, but it rests on the [A] latencies and on this
 lowering, not on the paper's compiler. ResNet-101/152 do not fit on-chip with this lowering
@@ -35,46 +43,48 @@ with `--alias-weights` the overflow tiles (106 of 891 and 479 of 1251) reuse an 
 That keeps the port and bank pattern but not the data, so those runs are timing projections and
 their logits are not checked. The paper also gives projections for these two.
 
-### Roofline (`results/figures/roofline.png`, `results/figures/roofline_vs_paper.png`)
+### Roofline (`results/figures/roofline.png`, `roofline_vs_paper.png`, `roofline_swap_models.png`)
 
 A [M x 320] x [320 x 5120] int8 matmul, simulated at 15 operational intensities (ops per weight
 byte = 2M; M = 1 to 2048, including M = 100, 320 and 400 to match the paper's 200, 639 and 799 ops/B;
-the paper calls this axis "offered load") for three weight placements. Throughput is at a
-**1 GHz** clock (ops per cycle / 1000), the paper's Fig. 9 axis; at the 0.9 GHz nominal clock every
-value scales by 0.9. All 60 points (including the experiment below) are bit-exact with 0 violations.
-With weights next to the MXM it reaches 11.7 TOPS at M = 1 and 803 TOPS at M = 2048 (peak 819).
-Weights further from the MXM add 60 (mid-hemisphere) and 76 (next to the VXM) cycles of fill. The
-paper's 8,179 ops/B point has no simulated partner: M = 4096 does not fit one MEM bank.
+the paper calls this axis "offered load"). Throughput is at a **1 GHz** clock (ops per cycle / 1000),
+the paper's Fig. 9 axis. Four weight layouts: next to the MXM (MEM28-43), mid-hemisphere, next to
+the VXM, and spread over 32 slices (MEM12-43, compared with the paper). Four more sweeps repeat the
+16- and 32-slice layouts with the two earlier swap models, for comparison only. All 120 points are
+bit-exact with 0 violations.
 
-Compared with the paper (`planning/paper_fig9.csv`), weights next to the MXM:
+Compared with the paper (`planning/paper_fig9.csv`), 32 weight slices:
 
-* **-22% at 8 and 16 ops/B.** Below about 77 ops/B our time is flat at 280 + M cycles, set by weight
-  delivery: both planes of a hemisphere load their tiles from the same 16 weight slices, so that
-  hemisphere's 8 LWs run back to back (160 cycles). The paper's hardware loads both planes at once
-  ("using all 32 streams in each direction ... loading all 409,600 weights on-chip in less than 40
-  cycles", ISCA 2020 p.152; also patent US 11,822,510), twice our rate. So the gap is our weight
-  layout [Ours], not the timing model: spreading the weights over 32 slices (experiment,
-  `roofline_wide_weights.csv`) cuts it to -5% at 8 ops/B and leaves high intensity unchanged.
-* **Up to +10% at 128 ops/B.** Above the knee our time is 164 + 4M cycles: the next tile's LW hides
-  completely behind the current ABC with no gap between rounds, so our curve has a sharp knee where
-  the paper's bends gradually. Converted to cycles for the same matmul, the paper takes about 40
-  cycles longer (64-512 ops/B), roughly 10 per weight swap (4 rounds), where our model swaps in 1
-  cycle (IW, [A]). Rerunning the sweep with a 10-cycle IW (`roofline --lat mxm_iw=10`,
-  `results/roofline_iw10.csv`) puts every point from 64 ops/B up within 2.5% of the paper
-  (-2.5% to +2.1%). So a ~10-cycle weight install on the real chip would explain the gap. The value
-  10 was chosen because it fits; the paper does not publish it, so it is an estimate. A longer IW
-  makes the low end worse (-31% at 8 ops/B), where the weight-layout effect above dominates.
-* **+2 to +4% from 512 ops/B up**, where only the fixed 164-cycle tail is left.
+| swap model | below 64 ops/B | from 64 ops/B up |
+|---|---|---|
+| IW = 1, no drain | -10% to -4% | +2% to +12% |
+| IW = 10, no drain (fitted to Fig. 9) | -21% to -15% | -1% to +3% |
+| **IW = 1 + 20-cycle drain (used everywhere)** | -10% to -4% | -2% to +2% |
 
-The full table and the derivation are in `results/REPORT.md`.
+**Why the drain and not a slower IW.** IW sits on two paths: before each multiply round, and before
+the next weight load (the load buffer is free only after the IW). At low intensity a plane waits on
+weight loads, so IW = 10 fixed the middle but slowed the low end. The drain only delays the next IW
+after a multiply: when rounds are short it overlaps the wait for the next tile and costs nothing,
+and when rounds run back to back it adds 20 cycles per round. It is not fitted to the paper but is
+still an assumption: the paper does not say whether the array can swap weights while a multiply is
+in flight.
+
+The paper values are digitized from the PDF's Fig. 9 image (`planning/digitize_fig9.py`, +-2.5% per
+point). Fig. 9 has two series: compiler-generated (weights next to the MXM, compared above) and
+hand-generated (weights mid-hemisphere). Our mid-hemisphere placement matches the hand-generated
+series within 8% at every point, with nothing fitted to it. Open gap: -5% and -9% at 8 and 16 ops/B
+against the compiler-generated series. Both planes of a hemisphere already load at once over all 32
+streams, as in the paper, so a plane's activations must wait for the next loads (about M extra cycles
+per round); the paper's chip overlaps these better, and we have not found how. The paper values and
+the matmul shape are ruled out as causes. The high end is +1%, inside the reading error.
+Full tables: `results/REPORT.md`.
 
 ### Latency sensitivity (`results/figures/latency_sensitivity.png`)
 
 Each assumed [A] value is halved and doubled on its own, and ResNet-50 is rerun (bit-exact every
-time). The SXM width, a floorplan distance, matters most: -199 to +398 cycles (under 1%). No
-instruction latency moves ResNet-50 by more than 0.4% (VXM mul doubled: +200); doubling the weight
-install (IW) adds 32 cycles. Latencies are whole cycles, so a 1-cycle value has no halved run. This
-sweep is ResNet-50 only and does not test the roofline's middle gap. Table: `results/REPORT.md`.
+time). The drain has the widest range, -358 to +1,713 cycles (doubling it to 40 costs 3.4%),
+followed by the SXM width (-225 to +379). Every other value moves ResNet-50 by under 1%.
+Latencies are whole cycles, so a 1-cycle value has no halved run. Table: `results/REPORT.md`.
 
 ## Reproduce everything (one command)
 
@@ -87,6 +97,7 @@ make B=/tmp/lpu-build             # build elsewhere (e.g. if the checkout is on 
 make resnet                       # only ResNet-50/101/152 (~15 s): summary + results/figures/resnet_ips.png
 make resnet ARGS="--no-layer-overlap"   # same, with extra flags passed to every run
 make sensitivity                  # each [A] latency halved and doubled: results/figures/latency_sensitivity.png
+make llm                          # LLM plan (a)/(c): KV-cache decode + weight-swap cost -> results/llm_kv.md
 ```
 
 The default build dir is `./build`, or `~/.cache/lpusim-build` when the checkout's path contains
@@ -107,7 +118,7 @@ make B=/tmp/lpu-build && cd src
 /tmp/lpu-build/resnet --depth 50                       # writes ../results/resnet50_*
 /tmp/lpu-build/resnet --depth 50 --lat vxm_add=2       # override one latency (sensitivity)
 /tmp/lpu-build/resnet --depth 101 --alias-weights
-/tmp/lpu-build/roofline --m 4,64,512                   # --place name:wlo:whi:alo:ahi, --lat mxm_iw=10, ...
+/tmp/lpu-build/roofline --m 4,64,512                   # --place name:wlo:whi:alo:ahi, --lat mxm_iw=1, ...
 ```
 
 After editing the xlsx, run `python3 planning/xlsx_to_csv.py` (standard library only) or just `make`.
@@ -149,11 +160,11 @@ The other `src/` files are listed without the `src/` prefix above.
     most one R-type and one W-type instruction concurrently if they are accessing different internal
     SRAM banks". The bank rule still applies.
   * MXM [Ours]: 3 IQs per plane, `lw`, `iw` and `abc`. LW for the next tile streams while ABC
-    runs; IW (1 cycle) goes between them.
+    runs; IW (1 cycle [A], issued no sooner than 20 cycles after the plane's last ABC) goes between them.
   * VXM: one IQ per ALU. SXM: 14 IQs per side, empty for ResNet-50 (no SXM op is modeled yet).
   * Every IQ other than MEM is single-issue [Ours].
 * Latencies: MEM Read 1, Write 1 (issue to readable), Gather 2 [A]; VXM add 1, mul 2, convert 1, relu 1, max 1 [A];
-  MXM LW 1 per issue, IW 1, ABC 20 [I]; Sync preamble 35 cycles [P]; superlane stagger 19 [P].
+  MXM LW 1 per issue, IW 1 [A] after a 20-cycle drain [A] (not fitted), ABC 20 [I]; Sync preamble 35 cycles [P]; superlane stagger 19 [P].
 * Superlane stagger is analytic. Every op is lane-local except the MXM reduction, which ABC's
   d_func already covers, so the stagger adds 19 cycles to the end of the program.
 * The simulator flags a tag mismatch or an empty operand, two writers on one stream register, a read
@@ -181,10 +192,10 @@ greedily at the earliest start that is free in:
 
 | run | flag | cycles | check |
 |---|---|---|---|
-| **144 IQs** (MEM dual-issue, MXM lw / iw / abc), 116 of 144 IQs with code (the 28 SXM IQs are empty) | | **49,482** | bit-exact, 0 violations |
-| MEM IQ single-issue (Read and Write serialize) | `--mem-single-issue` | 54,563 (+10.3%) | bit-exact |
-| SXM 14 hops wide per side instead of 4 | `--sxm-hops 14` | 50,244 (+1.5%) | bit-exact |
-| no layer overlap (each layer waits for the previous one's last result) | `--no-layer-overlap` | 55,218 (+11.6%) | bit-exact |
+| **144 IQs** (MEM dual-issue, MXM lw / iw / abc), 116 of 144 IQs with code (the 28 SXM IQs are empty) | | **50,041** | bit-exact, 0 violations |
+| MEM IQ single-issue (Read and Write serialize) | `--mem-single-issue` | 54,892 (+9.7%) | bit-exact |
+| SXM 14 hops wide per side instead of 4 | `--sxm-hops 14` | 50,763 (+1.4%) | bit-exact |
+| no layer overlap (each layer waits for the previous one's last result) | `--no-layer-overlap` | 55,697 (+11.3%) | bit-exact |
 
 All four rows are regenerated by `make` (outputs in `results/sensitivity/`). An earlier 200-queue
 layout (separate MEM read and write queues, LW and IW on one queue) gave the same cycle count; that
@@ -202,8 +213,8 @@ change, for these reasons:
 
 The sensitivity runs show which constraints would bite. If a MEM IQ could issue only one
 instruction per cycle, every pipeline that reads and writes the same slice would serialize. The
-partial-sum ping-pong buffers would then need separate slices, and the network gets 5,081 cycles
-slower. A 14-hop-wide SXM adds 10 hops between the MXM and every MEM slice, which costs 762 cycles.
+partial-sum ping-pong buffers would then need separate slices, and the network gets 4,851 cycles
+slower. A 14-hop-wide SXM adds 10 hops between the MXM and every MEM slice, which costs 722 cycles.
 Set `LPU_SCHED_DEBUG=<pipeline name prefix>` to see why a pipeline was delayed.
 
 ## Lowering choices (all [A])
@@ -217,7 +228,7 @@ Set `LPU_SCHED_DEBUG=<pipeline name prefix>` to see why a pipeline was delayed.
   between two MEM banks, near the VXM.
 * Requantize in the VXM: y = relu(sat8((acc*Ma + res*Mr + 2^(S-1)) >> S)).
 * Weights are loaded with LW (16 streams x 20 cycles) while the previous tile computes, then a
-  1-cycle IW. Weight tiles get their own slices (MEM28-43), so an activation stream never holds the
+  1-cycle IW [A], no sooner than 20 cycles after the plane's last ABC (drain [A]). Weight tiles get their own slices (MEM28-43), so an activation stream never holds the
   read port the next LW needs. Activations, maps and partial sums use MEM0-27.
 * A tensor read by several planes at once is replicated across slices (one read port per slice).
 * conv1 runs as a 1x1 conv over a host-side im2col (147 channels). FC writes raw int32 logits.

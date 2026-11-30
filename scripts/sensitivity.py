@@ -32,6 +32,7 @@ OPS = {
     "VXM max": ("vxm_max", "VXM max"),
     "MXM LW": ("mxm_lw", "MXM load weights (LW)"),
     "MXM IW (buffer)": ("mxm_iw", "MXM install weights (IW)"),
+    "MXM drain (last ABC -> IW)": ("mxm_drain", "MXM drain before a swap"),
     "MXM ABC": ("mxm_abc", "MXM matmul (ABC)"),
 }
 

@@ -54,7 +54,12 @@ llama: build
 	@if "$(PY)" -c "import matplotlib" 2>/dev/null; then "$(PY)" -I scripts/plots.py --only llama; \
 	  else echo "(charts skipped: $(PY) has no matplotlib; use make llama PYTHON=/path/to/python3)"; fi
 
+# LLM plan (a)/(c): KV-cache decode and the weight-swap cost on the attention path (about 5 s).
+# Writes results/llm_kv.md and results/llm_kv_runs.csv; see planning/llm-plan-kv-and-swap.md
+llm: build
+	"$(PY)" -I scripts/llm_kv.py --bin "$(B)/roofline"
+
 clean:
 	rm -rf "$(B)"
 
-.PHONY: reproduce build test resnet sensitivity llama clean
+.PHONY: reproduce build test resnet sensitivity llm llama clean

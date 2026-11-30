@@ -36,7 +36,7 @@ VXM,Exp,fp32,,,,,,SG4,SG4,yes,stateless,,Table I p.149,
 VXM,RSqrt,fp32,,,,,,SG4,SG4,yes,stateless,,Table I p.149,
 MXM,LW,int8,1,0,20 per plane,yes,,16 streams,none,n/a,writes LW buffer of plane p,A/P,mxm-instruction-latencies.md; HC34,"occupancy P, d_func A"
 MXM,IW (from streams),int8,1,0,20 per plane,yes,,16 streams,none,n/a,writes weights of plane p,A/P,mxm-instruction-latencies.md; HC34,plane can't compute meanwhile (T8)
-MXM,IW (from LW buffer),int8,1,n/a,1,yes,,none,none,n/a,LW buffer -> weights of plane p,A,mxm-design-decisions.md T5,
+MXM,IW (from LW buffer),int8,1,n/a,1,yes,,none,none,n/a,LW buffer -> weights of plane p,A,mxm-design-decisions.md T5,"ASSUMPTION: 1 cycle, not measured or published. The cost of swapping between back-to-back rounds is the drain row (MXM, IW wait after last ABC). Was 10 (fitted to paper Fig. 9) on 29-30 Nov 2026."
 MXM,ABC (matmul),int8,20,0,1 per vector,yes,1,1 stream,SG4 (int32),yes,reads weights of plane p,I,mxm-instruction-latencies.md; HC34,Repeat M for M vectors
 MXM,ABC (matmul),fp16,20,0,1 per vector,yes,1,2 streams,SG4 (fp32),yes,reads weights (2 planes),I,ISCA 2022; HC34,K=160 for fp16
 MXM,ACC,int32,1,0,1,yes,1,2 x SG4,SG4,yes,partial sum,A,"mxm-design-decisions.md T6, S7",
@@ -52,3 +52,4 @@ SXM,Transpose sg16,int8,,,,,,16 streams,16 streams,yes,,,Table I p.149; p.153,
 C2C,Deskew,,,,,,,,,,,,Table I p.149,out of scope: stub
 C2C,Send,,,,,,,,,,,,Table I p.149,out of scope: stub
 C2C,Receive,,,,,,,,,,,,Table I p.149,out of scope: stub
+MXM,IW wait after last ABC (drain),int8,20,n/a,n/a,n/a,,none,none,n/a,weights of plane p,A,ours (30 Nov 2026),"ASSUMPTION: an IW may not issue until 20 cycles after the plane's last ABC issue, i.e. until that vector has left the array (20 = ABC d_func). Not fitted to the paper. Only on the ABC -> IW path, not the IW -> LW path."

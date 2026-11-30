@@ -1,21 +1,19 @@
-# Paper reference points: Abts et al., "Think Fast: A Tensor Streaming Processor", ISCA 2020, Fig. 9
-# (compiler-generated matmuls, throughput at 1 GHz vs operational intensity in ops per weight byte; the paper labels the axis "offered load").
-# Values read off the figure and transcribed from the team's earlier "Roofline: paper vs ours" chart;
-# they have NOT been re-digitized from the paper PDF for this repo. Not simulated: used only as a
-# reference series in scripts/plots.py. Our sweep's ops/B is 2M; the paper's x values sit ~0.2% below
-# 2M (511 vs 512, 8,179 vs 8,192), so plots.py pairs each paper point with the simulated M whose 2M is
-# within 1%. 8,179 (M = 4096) has no simulated partner: one MEM store is at most one 4,096-word bank.
+# Paper reference points: Abts et al., "Think Fast: A Tensor Streaming Processor", ISCA 2020, Fig. 9 (p. 155),
+# red, "Compiler-generated": weights in MEM43, next to the MXM. Throughput at 1 GHz vs ops per weight byte (the paper's "offered load").
+# Digitized from the figure image in the PDF by planning/digitize_fig9.py (log-gridline fit, max residual 0.007 decades);
+# each value is +-2.5% (one pixel). The paper does not state the matmul shape or how cycles were counted. Not simulated.
+# Our sweep's ops/B is 2M; plots.py pairs each paper x with the simulated M whose 2M is within 1%.
 ops_per_weight_byte,tops_1ghz
-8,59
-16,116
-32,194
-64,309
-128,453
-200,540
-511,680
-639,697
-799,720
-1022,737
-2045,765
-4090,787
-8179,797
+8,59.0
+16,115.0
+32,192.2
+64,307.4
+128,457.2
+200,537.4
+511,680.9
+639,696.6
+799,727.1
+1022,740.7
+2045,771.6
+4090,791.8
+8179,797.3

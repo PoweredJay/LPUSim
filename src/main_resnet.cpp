@@ -11,7 +11,7 @@
 //          [--no-layer-overlap]  baseline: each layer waits for the previous layer's last result
 //          [--chunk B]        max bytes per refill (default 640 = Ifetch + Repeat 1)
 //          [--lat name=d]     override one latency's d_func (mem_read, mem_write, mem_gather, vxm_add,
-//                             vxm_mul, vxm_convert, vxm_relu, vxm_max, mxm_lw, mxm_iw, mxm_abc)
+//                             vxm_mul, vxm_convert, vxm_relu, vxm_max, mxm_lw, mxm_iw, mxm_drain, mxm_abc)
 //          [--alias-weights]  if weights overflow MEM, reuse earlier tiles' slices: a timing-only
 //                             projection (used for ResNet-101/152, which do not fit on one chip)
 //

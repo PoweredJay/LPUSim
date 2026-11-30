@@ -893,7 +893,7 @@ void Compiler::lower_conv(int li) {
                 iw.kind = 'I';
                 iw.layer = li;
                 iw.label = L.name + " IW";
-                iw.min_issue = std::max(lw_end[k], planes_[static_cast<std::size_t>(pl)].abc_end);
+                iw.min_issue = std::max(lw_end[k], planes_[static_cast<std::size_t>(pl)].abc_end + sch_.lat().mxm_drain.d_func);
                 iw_op[k] = p.add_op(iw);
                 p.links.push_back({abc_op[k], iw_op[k], -sch_.lat().mxm_iw.d_func});
             }

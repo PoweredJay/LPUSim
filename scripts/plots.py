@@ -10,7 +10,8 @@ Writes
   results/figures/llama_{timeline,layers,sensitivity}.png  toy Llama (scripts/llama_runs.py)
 from
   results/roofline.csv               three weight placements (src/roofline.cpp)
-  results/roofline_wide_weights.csv  experiment: weights spread over 32 slices per hemisphere
+  results/roofline_wide_weights.csv  weights spread over 32 slices per hemisphere (with the same IW)
+  results/latency_used.csv           the latencies the runs used (for the IW label on every figure)
   planning/paper_fig9.csv            paper reference points (not simulated; see the file header)
   results/latency_sensitivity.csv    latency sweep (scripts/sensitivity.py)
 
@@ -40,6 +41,30 @@ PEAK_TOPS = 4 * 2 * LANES * LANES / 1000.0          # 4 planes x 320 x 320 MACs 
 #         patent US 11,822,510), i.e. twice as fast.
 OUR_WEIGHT_BPC = 2 * 16 * LANES                     # 10,240 B/cycle
 PAPER_WEIGHT_BPC = 2 * 32 * LANES                   # 20,480 B/cycle
+
+
+def _used(results, op):
+    for r in read_csv(os.path.join(results, "latency_used.csv")):
+        if r["op"] == op:
+            return int(r["d_func"])
+    raise SystemExit(f"latency_used.csv has no {op} row")
+
+
+def iw_cycles(results):
+    """The weight-install (IW) latency every run used, from the baseline run's latency_used.csv."""
+    return _used(results, "MXM IW (buffer)")
+
+
+def drain_cycles(results):
+    """Cycles a plane waits after its last ABC before it may swap weights (the drain)."""
+    return _used(results, "MXM drain (last ABC -> IW)")
+
+
+def iw_note(results):
+    """The label every figure carries: the swap model is an assumption, not a measurement."""
+    iw, dr = iw_cycles(results), drain_cycles(results)
+    return (f"Weight swap [A, not fitted to the paper]: IW = {iw} cycle{'s' if iw != 1 else ''}, after a {dr}-cycle "
+            "wait for the plane's last multiply to leave the array.")
 
 
 def read_csv(path):
@@ -123,7 +148,10 @@ def roofline_figure(results, planning, out_png):
             color=INK2, fontsize=9)
 
     ax.plot([p[0] for p in paper], [p[1] for p in paper], ls="none", marker="D", ms=7, mfc=SURFACE, mec=PAPER,
-            mew=1.6, label="paper, Fig. 9 (measured on the chip; not simulated)", zorder=2)
+            mew=1.6, label="paper, Fig. 9 compiler-generated, weights in MEM43 (measured; not simulated)", zorder=2)
+    hand = load_paper(os.path.join(planning, "paper_fig9_hand.csv"))
+    ax.plot([p[0] for p in hand], [p[1] for p in hand], ls="none", marker="v", ms=7, mfc=SURFACE, mec=INK2,
+            mew=1.4, label="paper, Fig. 9 hand-generated, weights in MEM22 (measured; not simulated)", zorder=2)
     for i, n in enumerate(names):
         pts = rl[n]
         ax.plot([p[1] for p in pts], [p[3] for p in pts], color=SERIES[i], lw=2, marker=MARKERS[i], ms=6.5,
@@ -132,6 +160,10 @@ def roofline_figure(results, planning, out_png):
         if bad:
             ax.scatter([p[1] for p in bad], [p[3] for p in bad], s=130, facecolors="none", edgecolors="#e34948",
                        lw=1.5, zorder=9, label="not bit-exact / violation" if i == 0 else None)
+    wide = load_roofline(os.path.join(results, "roofline_wide_weights.csv"))
+    for wn, pts in wide.items():   # both changes together: 32 weight slices, same IW
+        ax.plot([p[1] for p in pts], [p[3] for p in pts], color=EXPERIMENT, lw=1.8, ls=(0, (4, 2)), marker="D",
+                ms=5, mec=SURFACE, mew=1.0, label=f"simulated: {wn}", zorder=3 + len(names))
     # direct labels at 128 ops/B, where the three placements separate most
     for i, n in enumerate(names):
         p = next(q for q in rl[n] if q[1] == 128)
@@ -153,8 +185,8 @@ def roofline_figure(results, planning, out_png):
     ax.set_ylabel(f"throughput (TOPS at {CLOCK_GHZ:g} GHz), log scale")
     ax.set_title("Roofline: [M x 320] x [320 x 5120] int8 matmul on the simulator\n"
                  f"{CLOCK_GHZ:g} GHz clock (as in the paper's Fig. 9; at the {NOMINAL_GHZ:g} GHz nominal clock "
-                 f"multiply by {NOMINAL_GHZ:g}). Every colored point is a simulated run, checked bit-exact.",
-                 loc="left", fontsize=11.5, color=INK, pad=10)
+                 f"multiply by {NOMINAL_GHZ:g}). Every colored point is a simulated run, checked bit-exact.\n"
+                 + iw_note(results), loc="left", fontsize=11.5, color=INK, pad=10)
     _legend(ax, loc="lower right", fontsize=8.5)
     fig.text(0.01, 0.003, "Read it: left of ~80 ops/B the chip waits on weights (sloped roof); right of it the "
              "MXMs are the limit (flat roof). Points can only sit under the roof.",
@@ -173,9 +205,9 @@ def comparison_figure(results, planning, out_png):
     rl = load_roofline(os.path.join(results, "roofline.csv"))
     wide = load_roofline(os.path.join(results, "roofline_wide_weights.csv"))
     paper = load_paper(os.path.join(planning, "paper_fig9.csv"))
-    name0, wname = list(rl)[0], list(wide)[0]
-    ours = pair_with_paper(rl[name0], paper)
-    exp = {p[0]: p for p in pair_with_paper(wide[wname], paper)}
+    name0, wname = list(wide)[0], list(rl)[0]
+    ours = pair_with_paper(wide[name0], paper)                      # main layout: 32 weight slices
+    exp = {p[0]: p for p in pair_with_paper(rl[wname], paper)}       # default 16-slice layout
 
     _style(plt)
     fig, ax = plt.subplots(figsize=(13, 6.4))
@@ -187,8 +219,8 @@ def comparison_figure(results, planning, out_png):
     xs = list(range(n))
     bars = [
         ([p[1] for p in ours], PAPER, "paper, Fig. 9 (measured)", -w),
-        ([p[3] for p in ours], SERIES[0], f"ours, default layout: {name0}", 0),
-        ([exp[p[0]][3] if p[0] in exp else 0 for p in ours], EXPERIMENT, f"ours, experiment: {wname}", w),
+        ([p[3] for p in ours], SERIES[0], f"ours: {name0}", 0),
+        ([exp[p[0]][3] if p[0] in exp else 0 for p in ours], EXPERIMENT, f"ours: {wname}", w),
     ]
     for vals, col, lab, off in bars:
         b = ax.bar([x + off for x in xs], vals, width=w - 0.03, color=col, label=lab, zorder=2)
@@ -203,8 +235,8 @@ def comparison_figure(results, planning, out_png):
         ax.text(x, 1010, f"{p[4]:+.0f}%", ha="center", fontsize=9.5, color=INK, fontweight="bold")
         if p[0] in exp:
             ax.text(x, 955, f"{exp[p[0]][4]:+.0f}%", ha="center", fontsize=9, color=EXPERIMENT)
-    ax.text(-0.75, 1010, "default vs paper", ha="right", fontsize=9, color=INK)
-    ax.text(-0.75, 955, "experiment vs paper", ha="right", fontsize=9, color=EXPERIMENT)
+    ax.text(-0.75, 1010, "32 slices vs paper", ha="right", fontsize=9, color=INK)
+    ax.text(-0.75, 955, "16 slices vs paper", ha="right", fontsize=9, color=EXPERIMENT)
     ax.set_xticks(xs)
     ax.set_xticklabels([f"{2 * p[2]:,}" for p in ours], fontsize=9.5)
     shifted = [p for p in ours if 2 * p[2] != p[0]]
@@ -216,9 +248,56 @@ def comparison_figure(results, planning, out_png):
     ax.set_title("Ours vs the paper at the same operational intensity (1 GHz clock)\n"
                  "Paper's " + ", ".join(f"{p[0]:,}" for p in shifted) + " ops/B are compared with our "
                  + ", ".join(f"{2 * p[2]:,}" for p in shifted) + ". Its 8,179 point is left out: "
-                 "M = 4096 does not fit one MEM bank.",
+                 "M = 4096 does not fit one MEM bank.\n" + iw_note(results),
                  loc="left", fontsize=11, color=INK, pad=28)
     _legend(ax, loc="upper left", fontsize=9, bbox_to_anchor=(0.0, 1.075), ncol=3)
+    fig.savefig(out_png, dpi=150, bbox_inches="tight", facecolor=SURFACE)
+    plt.close(fig)
+    return out_png
+
+
+def swap_models_figure(results, planning, out_png):
+    """% vs paper Fig. 9 for the three weight-swap models, 32-slice layout: why the drain model was chosen."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    paper = load_paper(os.path.join(planning, "paper_fig9.csv"))
+    iw, dr = iw_cycles(results), drain_cycles(results)
+    models = [
+        ("roofline_wide_weights_iw1.csv", "IW = 1, no drain (first model)", MUTED, (0, (2, 2)), "s"),
+        ("roofline_wide_weights_iw10.csv", "IW = 10, no drain (fitted to Fig. 9; 29-30 Nov)", EXPERIMENT, (0, (5, 2)), "D"),
+        ("roofline_wide_weights.csv", f"IW = {iw} + {dr}-cycle drain (current, not fitted)", SERIES[0], "-", "o"),
+    ]
+    _style(plt)
+    fig, ax = plt.subplots(figsize=(11, 5.6))
+    fig.patch.set_facecolor(SURFACE)
+    _axes(ax)
+    ax.set_xscale("log", base=2)
+    ax.grid(True, which="major", color=GRID, lw=0.8)
+    ax.axhspan(-5, 5, color=GRID, alpha=0.6, lw=0, zorder=0, label="within 5% of the paper")
+    ax.axhline(0, color=INK, lw=1)
+    for f, label, col, ls, mk in models:
+        pts = pair_with_paper(list(load_roofline(os.path.join(results, f)).values())[0], paper)
+        ax.plot([p[0] for p in pts], [p[4] for p in pts], color=col, ls=ls, lw=2.2, marker=mk, ms=6.5,
+                mec=SURFACE, mew=1.0, label=label, zorder=3)
+        if f == "roofline_wide_weights.csv":
+            for p in pts:
+                if p[0] in (639, 799):   # too close to their neighbours on a log axis to label
+                    continue
+                ax.annotate(f"{p[4]:+.0f}%", (p[0], p[4]), xytext=(0, 9), textcoords="offset points",
+                            ha="center", fontsize=8.5, color=INK)
+    ticks = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([f"{t:,}" for t in ticks])
+    ax.set_xlabel("operational intensity (ops per weight byte), log scale")
+    ax.set_ylabel("simulated vs paper Fig. 9 (%)")
+    ax.set_title("Three weight-swap models vs the paper's Fig. 9 (weights over 32 slices, 1 GHz)\n"
+                 "A slower swap (IW = 10) fixes the middle but also slows the low end, where the plane waits for "
+                 "weights.\nThe drain only delays the next swap after a multiply, so it is hidden when rounds are "
+                 "short. Every point is a bit-exact run.", loc="left", fontsize=11, color=INK, pad=10)
+    _legend(ax, loc="lower right", fontsize=9)
+    os.makedirs(os.path.dirname(out_png), exist_ok=True)
     fig.savefig(out_png, dpi=150, bbox_inches="tight", facecolor=SURFACE)
     plt.close(fig)
     return out_png
@@ -280,7 +359,7 @@ def resnet_figure(results, out_png):
     ax.set_ylabel("images per second, batch 1 (thousands)")
     ax.set_title("ResNet inference throughput on the simulator vs the paper\n"
                  "Hatched bars are projections (ResNet-101/152). Host I/O excluded; Sync preamble and superlane "
-                 "stagger included.", loc="left", fontsize=11.5, color=INK, pad=10)
+                 "stagger included.\n" + iw_note(results), loc="left", fontsize=11.5, color=INK, pad=10)
     _legend(ax, loc="upper right", fontsize=9.5)
     fig.subplots_adjust(bottom=0.24)
     os.makedirs(os.path.dirname(out_png), exist_ok=True)
@@ -333,7 +412,8 @@ def sensitivity_figure(results, out_png, csv_name="latency_sensitivity.csv", mod
             if dd == 0 and not dh:
                 ax.annotate("0", (0, i), xytext=(5, 0), textcoords="offset points", va="center", fontsize=11, color=INK)
             hops = r["unit"] == "hops"
-            ax.text(-0.17, i, r["instruction"] + ("*" if hops else ""), transform=left, ha="right", va="center",
+            fitted = r["key"] in ("mxm_iw", "mxm_drain")
+            ax.text(-0.17, i, r["instruction"] + ("*" if hops else "†" if fitted else ""), transform=left, ha="right", va="center",
                     fontsize=12, color=INK)
             ax.text(-0.08, i, f"{assumed}" + (" hops" if hops else ""), transform=left, ha="center", va="center",
                     fontsize=12, color=INK)
@@ -361,14 +441,16 @@ def sensitivity_figure(results, out_png, csv_name="latency_sensitivity.csv", mod
         leg.get_frame().set_alpha(None)
         leg.get_frame().set_facecolor("white")
         leg.get_frame().set_edgecolor((*to_rgb(INK), FRAME_ALPHA))
-        fig.subplots_adjust(left=0.35, right=0.97, top=0.78, bottom=0.19)
+        fig.subplots_adjust(left=0.35, right=0.97, top=0.78, bottom=0.22)
         fig.text(0.02, 0.955, f"{model} sensitivity to assumed latencies", ha="left", va="center", fontsize=16,
                  fontweight="bold", color=INK)
         fig.text(0.02, 0.91, f"One assumed [A] value changed at a time; baseline = {base:,} cycles", ha="left",
                  va="center", fontsize=12, color=INK2)
         fig.text(0.02, 0.025, "* Floorplan distance in hops, not an instruction latency. Latencies are whole cycles, so "
                  + ("an odd latency" if any(int(r["assumed"]) % 2 and int(r["assumed"]) > 1 for r in rows) else "a 1-cycle latency")
-                 + " has no halved run.\n  Sorted by range including the baseline. "
+                 + " has no halved run.\n"
+                 + ("† " + iw_note(results) + "\n" if any(r["key"] in ("mxm_iw", "mxm_drain") for r in rows) else "")
+                 + "  Sorted by range including the baseline. "
                  "Every plotted run is bit-exact.", fontsize=10.5, color=INK2, linespacing=1.3)
         os.makedirs(os.path.dirname(out_png), exist_ok=True)
         fig.savefig(out_png, dpi=200, facecolor="white")
@@ -473,6 +555,7 @@ def main():
     if a.only in ("all", "roofline"):
         pngs.append(roofline_figure(a.results, a.planning, os.path.join(fig_dir, "roofline.png")))
         pngs.append(comparison_figure(a.results, a.planning, os.path.join(fig_dir, "roofline_vs_paper.png")))
+        pngs.append(swap_models_figure(a.results, a.planning, os.path.join(fig_dir, "roofline_swap_models.png")))
     if a.only in ("all", "resnet"):
         pngs.append(resnet_figure(a.results, os.path.join(fig_dir, "resnet_ips.png")))
     if a.only in ("all", "sensitivity"):

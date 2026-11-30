@@ -7,8 +7,9 @@ VXM mul,2,0,1,A,"default: 2-cycle multiplier"
 VXM convert int32->int8,1,0,1,A,"default: shift+round+saturate"
 VXM relu,1,0,1,A,"default"
 VXM max,1,0,1,A,"default"
-MXM LW,1,0,1,A/P,"instruction-timing-table.xlsx (LW int8)"
-MXM IW (buffer),1,0,1,A,"instruction-timing-table.xlsx (IW (from LW buffer) int8)"
-MXM ABC,20,0,1,I,"instruction-timing-table.xlsx (ABC (matmul) int8)"
+MXM LW,1,0,1,A/P,"instruction-timing-table.xlsx (LW int8); occupancy P, d_func A"
+MXM IW (buffer),1,0,1,A,"instruction-timing-table.xlsx (IW (from LW buffer) int8); ASSUMPTION: 1 cycle, not measured or published. The cost of swapping between back-to-back rounds is the drain row (MXM, IW wait after last ABC). Was 10 (fitted to paper Fig. 9) on 29-30 Nov 2026."
+MXM drain (last ABC -> IW),20,0,1,A,"instruction-timing-table.xlsx (IW wait after last ABC (drain) int8); ASSUMPTION: an IW may not issue until 20 cycles after the plane's last ABC issue, i.e. until that vector has left the array (20 = ABC d_func). Not fitted to the paper. Only on the ABC -> IW path, not the IW -> LW path."
+MXM ABC,20,0,1,I,"instruction-timing-table.xlsx (ABC (matmul) int8); Repeat M for M vectors"
 Sync preamble,35,,,P,p.152
 Superlane stagger,19,,,P,Fig. 6

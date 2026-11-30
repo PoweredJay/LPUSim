@@ -39,10 +39,14 @@ simulator checks the scheduler's choices independently.
   (pseudo-dual-port).
 * **MXM [P/I].** 4 planes (W0, W1, E0, E1), each a 320 x 320 int8 weight array. LW streams a tile
   into the plane's buffer (20 issues x 16 streams = 320 rows; the buffer is ready LW d_func [A]
-  after the last issue), IW copies buffer -> array and the weights are usable IW d_func [A] later,
+  after the last issue), IW copies buffer -> array and the weights are usable IW d_func [A] later
+  (1 cycle [A]). An IW may not issue until the drain [A] (20 cycles, = ABC d_func) after the
+  plane's last ABC issue, i.e. until that vector has left the array; this sits only on the ABC -> IW
+  path, not on IW -> next LW. Neither value is fitted to the paper (IW = 10 fitted to Fig. 9 was used
+  on 29-30 Nov 2026, see `results/REPORT.md`),
   ABC multiplies one activation vector per issue with d_func 20 [I], emitting 4 int32 byte planes.
   The compiler spaces LW -> IW -> ABC by these latencies and the simulator checks them, so
-  `--lat mxm_lw=N` / `--lat mxm_iw=N` change the schedule.
+  `--lat mxm_lw=N` / `--lat mxm_iw=N` / `--lat mxm_drain=N` change the schedule.
 * **MEM Write [A].** d_func is issue -> first cycle a Read sees the word (default 1: readable the next
   cycle); a Read of a word whose Write has not landed is a violation.
 * **VXM [P/A].** 16 ALUs, each with its own IQ: add, mul by an immediate, convert (round, shift,
@@ -135,8 +139,8 @@ stream writes. Every one of these is a violation, and every reported result has 
   more than one in total), or more than one instruction from any other IQ
 * IQ underflow or overflow, and out-of-order or wrong Ifetch bytes
 * a Read or Gather of a word whose Write has not landed (MEM write d_func)
-* an IW before its LW has landed, an LW that overwrites the buffer during an IW, or an ABC before
-  its IW has finished (LW / IW d_func)
+* an IW before its LW has landed, an LW that overwrites the buffer during an IW, an IW within the
+  drain after the plane's last ABC, or an ABC before its IW has finished (LW / IW d_func, drain)
 
 The simulator never stalls. A schedule that is one cycle off is reported, not absorbed.
 

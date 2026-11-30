@@ -227,7 +227,7 @@ int LlamaCompiler::abc(Pipe& P, const Tile& t, int e, int sub) {
         iw.n = 1;
         iw.kind = 'I';
         iw.label = "IW";
-        iw.min_issue = std::max(lw_end, ps.abc_end);
+        iw.min_issue = std::max(lw_end, ps.abc_end + sch_.lat().mxm_drain.d_func);
         iid = P.p.add_op(iw);
         P.p.links.push_back({aid, iid, -sch_.lat().mxm_iw.d_func});
     }
