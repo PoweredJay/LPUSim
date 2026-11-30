@@ -12,9 +12,7 @@ jobs:
     runs-on: ubuntu-24.04         
     steps:
       - name: Fresh clone
-        uses: actions/checkout@v4
-        with:
-          ref: main
+        uses: actions/checkout@v4   # no ref: checks out the commit being tested (the PR's code on pull requests)
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
