@@ -2,6 +2,8 @@
 #include "lpusim.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <fstream>
 #include <queue>
@@ -156,6 +158,11 @@ bool LatencyTable::load_csv(const std::string& path, std::string* log) {
         {"VXM", "convert int32->int8 (shift, round, sat)", nullptr, &vxm_convert},
         {"VXM", "ReLU", "int8", &vxm_relu},
         {"VXM", "max (binary)", "int8", &vxm_max},
+        {"VXM", "add (binary)", "fp32", &vxm_fp_add},
+        {"VXM", "mul (binary)", "fp32", &vxm_fp_mul},
+        {"VXM", "max (binary)", "fp32", &vxm_fp_minmax},
+        {"VXM", "convert int32->fp32", nullptr, &vxm_fp_cvt},
+        {"VXM", "Exp", "fp32", &vxm_fp_func},   // exp, tanh and rsqrt share one row for now
         {"MXM", "LW", nullptr, &mxm_lw},
         {"MXM", "IW (from LW buffer)", nullptr, &mxm_iw},
         {"MXM", "ABC (matmul)", "int8", &mxm_abc},
@@ -205,12 +212,29 @@ const Lat& LatencyTable::of(Opcode op) const {
     throw std::runtime_error("LatencyTable: opcode not modeled");
 }
 
+const Lat& LatencyTable::of(const Instruction& in) const {
+    const bool fp = in.dtype == DataType::Fp32 || in.dst_dtype == DataType::Fp32;
+    switch (in.opcode) {
+        case Opcode::VxmAdd: return fp ? vxm_fp_add : vxm_add;
+        case Opcode::VxmMul: return fp ? vxm_fp_mul : vxm_mul;
+        case Opcode::VxmMax: return fp ? vxm_fp_minmax : vxm_max;
+        case Opcode::VxmMin: return fp ? vxm_fp_minmax : vxm_max;
+        case Opcode::VxmConvert: return fp ? vxm_fp_cvt : vxm_convert;
+        case Opcode::VxmExp:
+        case Opcode::VxmTanh:
+        case Opcode::VxmRsqrt: return vxm_fp_func;
+        default: return of(in.opcode);
+    }
+}
+
 Lat* LatencyTable::find(const std::string& name) {
     const std::pair<const char*, Lat*> table[] = {
         {"mem_read", &mem_read},       {"mem_write", &mem_write}, {"mem_gather", &mem_gather},
         {"vxm_add", &vxm_add},         {"vxm_mul", &vxm_mul},     {"vxm_convert", &vxm_convert},
         {"vxm_relu", &vxm_relu},       {"vxm_max", &vxm_max},     {"mxm_lw", &mxm_lw},
         {"mxm_iw", &mxm_iw},           {"mxm_abc", &mxm_abc},     {"mxm_drain", &mxm_drain},
+        {"vxm_fp_add", &vxm_fp_add},   {"vxm_fp_mul", &vxm_fp_mul}, {"vxm_fp_minmax", &vxm_fp_minmax},
+        {"vxm_fp_cvt", &vxm_fp_cvt},   {"vxm_fp_func", &vxm_fp_func},
     };
     for (const auto& [n, L] : table)
         if (name == n) return L;
@@ -357,7 +381,7 @@ const Vector* Simulator::operand(std::int64_t cycle, int q, const SimInstr& si, 
     static const Vector kZero{};
     const StreamGroup& sg = si.in.src[static_cast<std::size_t>(k)];
     const int stream = sg.base + sub;
-    const std::int64_t t = cycle + lat_.of(si.in.opcode).d_skew;
+    const std::int64_t t = cycle + lat_.of(si.in).d_skew;
     Tag tag;
     const Vector* v = sr_.read(fp_.queue_pos(q), sg.dir, stream, t, &tag);
     const std::uint32_t want_edge = si.in_edge[static_cast<std::size_t>(k)];
@@ -411,7 +435,41 @@ void Simulator::exec_vxm(std::int64_t cycle, int q, const SimInstr& si, int r) {
         load32(s, w, out);
     };
     bool to_int8_sat = in.saturate;
-    switch (in.opcode) {
+    // A binary op with no src[1] takes its second operand from the immediate (fp32: its bit pattern).
+    const bool two = in.src[1].used();
+    const bool fp_op = in.dtype == DataType::Fp32 || in.dst_dtype == DataType::Fp32;
+    if (fp_op) {
+        fetch(0, a);
+        if (two) fetch(1, b);
+        else std::fill(b, b + kLanes, in.imm);
+        const auto bits = [](float v) { std::int32_t i; std::memcpy(&i, &v, 4); return i; };
+        const auto flt = [](std::int32_t v) { float f; std::memcpy(&f, &v, 4); return f; };
+        for (int i = 0; i < kLanes; ++i) {
+            const float x = flt(a[i]), z = flt(b[i]);
+            switch (in.opcode) {
+                case Opcode::VxmAdd: y[i] = bits(x + z); break;
+                case Opcode::VxmMul: y[i] = bits(x * z); break;
+                case Opcode::VxmMax: y[i] = bits(std::max(x, z)); break;
+                case Opcode::VxmMin: y[i] = bits(std::min(x, z)); break;
+                case Opcode::VxmExp: y[i] = bits(std::exp(x)); break;
+                case Opcode::VxmTanh: y[i] = bits(std::tanh(x)); break;
+                case Opcode::VxmRsqrt: y[i] = bits(1.0f / std::sqrt(x)); break;
+                case Opcode::VxmConvert:
+                    if (in.dst_dtype == DataType::Fp32) {
+                        y[i] = bits(static_cast<float>(a[i]));
+                    } else {   // round half to even, saturate
+                        const float r2 = std::nearbyint(x);
+                        const float lo = in.dst_dtype == DataType::Int8 ? -128.0f : -2147483648.0f;
+                        const float hi = in.dst_dtype == DataType::Int8 ? 127.0f : 2147483520.0f;
+                        y[i] = static_cast<std::int32_t>(std::max(lo, std::min(hi, r2)));
+                    }
+                    break;
+                default:
+                    violation(cycle, q, "opcode not executable on fp32");
+                    return;
+            }
+        }
+    } else switch (in.opcode) {
         case Opcode::VxmAdd:
             fetch(0, a);
             fetch(1, b);
@@ -420,8 +478,10 @@ void Simulator::exec_vxm(std::int64_t cycle, int q, const SimInstr& si, int r) {
             break;
         case Opcode::VxmMul:
             fetch(0, a);
+            if (two) fetch(1, b);
+            else std::fill(b, b + kLanes, in.imm);
             for (int i = 0; i < kLanes; ++i)
-                y[i] = static_cast<std::int32_t>(static_cast<std::uint32_t>(a[i]) * static_cast<std::uint32_t>(in.imm));
+                y[i] = static_cast<std::int32_t>(static_cast<std::uint32_t>(a[i]) * static_cast<std::uint32_t>(b[i]));
             break;
         case Opcode::VxmConvert: {
             fetch(0, a);
@@ -438,7 +498,8 @@ void Simulator::exec_vxm(std::int64_t cycle, int q, const SimInstr& si, int r) {
             break;
         case Opcode::VxmMax:
             fetch(0, a);
-            fetch(1, b);
+            if (two) fetch(1, b);
+            else std::fill(b, b + kLanes, in.imm);
             for (int i = 0; i < kLanes; ++i) y[i] = std::max(a[i], b[i]);
             break;
         default:
@@ -446,7 +507,7 @@ void Simulator::exec_vxm(std::int64_t cycle, int q, const SimInstr& si, int r) {
             return;
     }
     act.bump(act.vxm, cycle);
-    const int d = lat_.of(in.opcode).d_func;
+    const int d = lat_.of(in).d_func;
     const Tag tag{si.out_edge, si.out_idx0 + static_cast<std::uint32_t>(r)};
     const int pos = fp_.queue_pos(q);
     if (in.dst.width == 1) {

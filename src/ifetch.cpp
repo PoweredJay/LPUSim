@@ -216,7 +216,7 @@ Pipeline fetch_pipeline(int iq, int slice, int base, int n, std::int64_t min_iss
 
 }  // namespace
 
-Program build_program(Compiler& cc, sched::Scheduler& sch, Simulator& sim, const Floorplan& fp, const IfetchOptions& opt,
+Program build_program(TextAllocator& cc, sched::Scheduler& sch, Simulator& sim, const Floorplan& fp, const IfetchOptions& opt,
                       IfetchStats* st) {
     *st = IfetchStats{};
     st->program_bytes.assign(kNumIQs, 0);

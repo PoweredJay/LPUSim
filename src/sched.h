@@ -192,8 +192,8 @@ private:
     static void insert(Intervals& iv, std::int64_t a, std::int64_t b);
     bool rect_free(int dir, int stream, const Rect& r, std::int64_t* need_d) const;
     void rect_add(int dir, int stream, const Rect& r);
-    int dfunc(const POp& op) const { return lat_.of(op.ins.in.opcode).d_func; }
-    int dskew(const POp& op) const { return lat_.of(op.ins.in.opcode).d_skew; }
+    int dfunc(const POp& op) const { return lat_.of(op.ins.in).d_func; }
+    int dskew(const POp& op) const { return lat_.of(op.ins.in).d_skew; }
     void edge_rects(const Pipeline& p, int e, Direction dir, std::int64_t S,
                     std::vector<std::pair<int, Rect>>* out) const;   // (stream offset, rect)
 

@@ -7,6 +7,7 @@ Writes
   results/figures/roofline.png           roofline: three weight placements, log-log like the paper's Fig. 9
   results/figures/roofline_vs_paper.png  paper vs ours vs the 32-slice experiment, at the paper's intensities
   results/figures/latency_sensitivity.png  tornado chart: each [A] latency halved and doubled (ResNet-50)
+  results/figures/llama_{timeline,layers,sensitivity}.png  toy Llama (scripts/llama_runs.py)
 from
   results/roofline.csv               three weight placements (src/roofline.cpp)
   results/roofline_wide_weights.csv  weights spread over 32 slices per hemisphere (with the same IW)
@@ -307,8 +308,8 @@ def resnet_figure(results, out_png):
     return out_png
 
 
-def sensitivity_figure(results, out_png):
-    """Tornado chart: change in ResNet-50 cycles when each assumed [A] value is halved or doubled alone."""
+def sensitivity_figure(results, out_png, csv_name="latency_sensitivity.csv", model="ResNet-50", tick=100, pct_tick=0.2):
+    """Tornado chart: change in cycles when each assumed [A] value is halved or doubled alone."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -317,7 +318,7 @@ def sensitivity_figure(results, out_png):
     from matplotlib.ticker import FuncFormatter, MultipleLocator
     from matplotlib.transforms import blended_transform_factory
 
-    rows = read_csv(os.path.join(results, "latency_sensitivity.csv"))
+    rows = read_csv(os.path.join(results, csv_name))
     base = int(rows[0]["baseline_cycles"])
     HALF, DOUBLE = SERIES[0], SERIES[1]
     FRAME_ALPHA = 0.35      # plot frame and legend box
@@ -346,7 +347,7 @@ def sensitivity_figure(results, out_png):
                                 ha="left" if d > 0 else "right", va="center", fontsize=11, color=INK)
                     lo, hi = min(lo, d), max(hi, d)
             if dh is None:
-                ax.annotate(f"(cannot halve {assumed} cycle)", (0, i), xytext=(-5, 0), textcoords="offset points",
+                ax.annotate(f"(cannot halve {assumed} cycle{'s' if assumed > 1 else ''})", (min(0, dd), i), xytext=(-5 if dd >= 0 else -28, 0), textcoords="offset points",
                             ha="right", va="center", fontsize=10, style="italic", color=INK2)
             if dd == 0 and not dh:
                 ax.annotate("0", (0, i), xytext=(5, 0), textcoords="offset points", va="center", fontsize=11, color=INK)
@@ -362,12 +363,12 @@ def sensitivity_figure(results, out_png):
         ax.set_yticks([])
         ax.set_ylim(len(rows) - 0.4, -0.6)
         ax.set_xlim(lo - 0.15 * (hi - lo), hi + 0.15 * (hi - lo))
-        ax.xaxis.set_major_locator(MultipleLocator(100))
-        ax.xaxis.set_minor_locator(MultipleLocator(50))
+        ax.xaxis.set_major_locator(MultipleLocator(tick))
+        ax.xaxis.set_minor_locator(MultipleLocator(tick / 2))
         ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: signed(v)))
         ax.set_xlabel("Δ cycles", labelpad=6, fontsize=13)
         top = ax.secondary_xaxis("top", functions=(lambda v: 100 * v / base, lambda v: v * base / 100))
-        top.xaxis.set_major_locator(MultipleLocator(0.2))
+        top.xaxis.set_major_locator(MultipleLocator(pct_tick))
         top.xaxis.set_major_formatter(FuncFormatter(lambda v, _: signed(round(v, 1) + 0.0, "{:.1f}")))
         top.set_xlabel("Δ cycles (% of baseline)", labelpad=6, fontsize=13)
         for sp in (*ax.spines.values(), *top.spines.values()):
@@ -381,16 +382,105 @@ def sensitivity_figure(results, out_png):
         leg.get_frame().set_facecolor("white")
         leg.get_frame().set_edgecolor((*to_rgb(INK), FRAME_ALPHA))
         fig.subplots_adjust(left=0.35, right=0.97, top=0.78, bottom=0.22)
-        fig.text(0.02, 0.955, "ResNet-50 sensitivity to assumed latencies", ha="left", va="center", fontsize=16,
+        fig.text(0.02, 0.955, f"{model} sensitivity to assumed latencies", ha="left", va="center", fontsize=16,
                  fontweight="bold", color=INK)
         fig.text(0.02, 0.91, f"One assumed [A] value changed at a time; baseline = {base:,} cycles", ha="left",
                  va="center", fontsize=12, color=INK2)
-        fig.text(0.02, 0.025, "* Floorplan distance in hops, not an instruction latency. Latencies are whole cycles, so a "
-                 "1-cycle latency has no halved run.\n† " + iw_note(results) + "\n  Sorted by range including "
-                 "the baseline. Every plotted run is bit-exact.", fontsize=10.5, color=INK2, linespacing=1.3)
+        fig.text(0.02, 0.025, "* Floorplan distance in hops, not an instruction latency. Latencies are whole cycles, so "
+                 + ("an odd latency" if any(int(r["assumed"]) % 2 and int(r["assumed"]) > 1 for r in rows) else "a 1-cycle latency")
+                 + " has no halved run.\n"
+                 + ("† " + iw_note(results) + "\n" if any(r["key"] == "mxm_iw" for r in rows) else "")
+                 + "  Sorted by range including the baseline. "
+                 "Every plotted run is bit-exact.", fontsize=10.5, color=INK2, linespacing=1.3)
         os.makedirs(os.path.dirname(out_png), exist_ok=True)
         fig.savefig(out_png, dpi=200, facecolor="white")
         plt.close(fig)
+    return out_png
+
+
+def _save(fig, out_png):
+    os.makedirs(os.path.dirname(out_png), exist_ok=True)
+    fig.savefig(out_png, dpi=200, facecolor=fig.get_facecolor())
+    return out_png
+
+
+def llama_timeline_figure(results, out_png):
+    """Stage timeline of the 2-layer toy Llama, with MXM plane and VXM ALU use on the same cycle axis."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    st = [(r["stage"], int(r["first"]), int(r["last"])) for r in read_csv(os.path.join(results, "llama_stages.csv"))]
+    act = read_csv(os.path.join(results, "llama_activity.csv"))
+    end = max(s[2] for s in st)
+    _style(plt)
+    fig, (ax, a1, a2) = plt.subplots(3, 1, figsize=(12, 9.4), sharex=True,
+                                     gridspec_kw={"height_ratios": [5.2, 1, 1], "hspace": 0.22})
+    fig.patch.set_facecolor(SURFACE)
+    for i, (_, f, l) in enumerate(st):
+        ax.barh(i, l - f, left=f, height=0.62, color=SERIES[0])
+        ax.annotate(f"{l - f:,}", (l, i), xytext=(5, 0), textcoords="offset points", va="center", fontsize=9, color=INK2)
+    ax.set_yticks(range(len(st)))
+    ax.set_yticklabels([f"layer {n[0]}: {n[2:]}" if n[0].isdigit() and n[1] == "." else n for n, _, _ in st], fontsize=9)
+    ax.set_ylim(len(st) - 0.4, -0.6)
+    width = 32
+    for a, key, cap, col, title in ((a1, "mxm_abc", 4, SERIES[1], "MXM planes computing"),
+                                    (a2, "vxm", 16, SERIES[2], "VXM ALUs issuing")):
+        v = [int(r[key]) for r in act]
+        xs = list(range(0, len(v), width))
+        ys = [100.0 * sum(v[x:x + width]) / len(v[x:x + width]) / cap for x in xs]
+        a.fill_between(xs + [len(v)], ys + [ys[-1]], step="post", color=col, lw=0)
+        a.set_ylim(0, 100)
+        a.set_yticks([0, 50, 100])
+        a.set_yticklabels(["0%", "50%", "100%"])
+        a.set_title(f"{title}: {100.0 * sum(v) / len(v) / cap:.0f}% of {cap} on average ({width}-cycle bins)",
+                    loc="left", fontsize=10.5, color=INK)
+    for a in (ax, a1, a2):
+        _axes(a)
+        a.grid(True, axis="x", color=GRID, lw=0.8)
+    a2.set_xlim(0, end * 1.05)
+    a2.set_xlabel("program cycle (Sync preamble and superlane stagger not included)")
+    fig.suptitle("Toy Llama on the simulator: when each stage runs (2 layers, 64-token prefill)", x=0.02, y=0.975,
+                 ha="left", fontsize=13, color=INK)
+    fig.text(0.02, 0.932, "Bars run from a stage's first issue to its last result; labels are that window in cycles. "
+             "Stages overlap, so windows do not add up.", fontsize=10, color=INK2)
+    fig.subplots_adjust(left=0.14, right=0.97, top=0.915, bottom=0.07)
+    _save(fig, out_png)
+    plt.close(fig)
+    return out_png
+
+
+def llama_layers_figure(results, out_png):
+    """Simulated cycles against layer count, next to the MXM-only floor (ABC issues / 4 planes)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FuncFormatter
+
+    rows = [(int(r["layers"]), int(r["cycles"]), int(r["abc"]) / 4) for r in read_csv(os.path.join(results, "llama_layers.csv"))]
+    xs = [r[0] for r in rows]
+    _style(plt)
+    fig, ax = plt.subplots(figsize=(9, 5.6))
+    fig.patch.set_facecolor(SURFACE)
+    _axes(ax)
+    ax.grid(True, axis="y", color=GRID, lw=0.8)
+    for k, col, mk, lab in ((1, SERIES[0], "o", "simulated (bit-exact)"), (2, SERIES[1], "s", "MXM floor: ABC issues / 4 planes")):
+        ys = [r[k] for r in rows]
+        ax.plot(xs, ys, color=col, lw=2, marker=mk, ms=8, label=lab)
+        for x, y in zip(xs, ys):
+            ax.annotate(f"{y:,.0f}", (x, y), xytext=(-4, 9), textcoords="offset points", ha="right" if k == 1 else "center", fontsize=10, color=INK)
+    ax.set_xticks(xs)
+    ax.set_xlim(0.4, xs[-1] + 0.6)
+    ax.set_ylim(0, rows[-1][1] * 1.12)
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_xlabel("decoder layers")
+    ax.set_ylabel("cycles, 64-token prefill")
+    step = (rows[-1][1] - rows[0][1]) / (xs[-1] - xs[0])
+    ax.set_title(f"Toy Llama cycles grow by about {step:,.0f} per layer", loc="left", fontsize=13, color=INK, pad=12)
+    _legend(ax, loc="upper left")
+    fig.subplots_adjust(left=0.11, right=0.97, top=0.9, bottom=0.11)
+    _save(fig, out_png)
+    plt.close(fig)
     return out_png
 
 
@@ -398,7 +488,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default=os.path.join(ROOT, "results"))
     ap.add_argument("--planning", default=os.path.join(ROOT, "planning"))
-    ap.add_argument("--only", choices=["all", "roofline", "resnet", "sensitivity"], default="all")
+    ap.add_argument("--only", choices=["all", "roofline", "resnet", "sensitivity", "llama"], default="all")
     a = ap.parse_args()
     fig_dir = os.path.join(a.results, "figures")
     pngs = []
@@ -409,6 +499,11 @@ def main():
         pngs.append(resnet_figure(a.results, os.path.join(fig_dir, "resnet_ips.png")))
     if a.only in ("all", "sensitivity"):
         pngs.append(sensitivity_figure(a.results, os.path.join(fig_dir, "latency_sensitivity.png")))
+    if a.only in ("all", "llama"):
+        pngs.append(llama_timeline_figure(a.results, os.path.join(fig_dir, "llama_timeline.png")))
+        pngs.append(llama_layers_figure(a.results, os.path.join(fig_dir, "llama_layers.png")))
+        pngs.append(sensitivity_figure(a.results, os.path.join(fig_dir, "llama_sensitivity.png"), "llama_sensitivity.csv",
+                                       "Toy Llama (2 layers)", 50, 1.0))
     for png in pngs:
         print(f"wrote {os.path.relpath(png, ROOT)}")
 

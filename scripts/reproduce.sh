@@ -70,6 +70,9 @@ if [ "$fail" -ne 0 ]; then echo "error: a run failed (see results/logs/)" >&2; e
 step "latency sweep (each [A] latency halved and doubled, ResNet-50)"
 "$PYTHON" -I "$ROOT/scripts/sensitivity.py" --bin "$B/resnet" --results "$RES" --latency "$LAT" --jobs "$JOBS"
 
+step "toy Llama runs"
+"$PYTHON" -I "$ROOT/scripts/llama_runs.py" --bin "$B/llama" --results "$RES" --latency "$LAT" --jobs "$JOBS"
+
 step "LLM KV cache and weight-swap cost (planning/llm-plan-kv-and-swap.md)"
 "$PYTHON" -I "$ROOT/scripts/llm_kv.py" --bin "$B/roofline" --results "$RES" --latency "$LAT" --jobs "$JOBS"
 

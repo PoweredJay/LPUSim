@@ -5,7 +5,7 @@ Do not edit by hand. Batch 1, host I/O excluded, Sync preamble and superlane sta
 
 **Every result here (ResNet, roofline, sensitivity) uses one weight-swap latency, IW = 10 cycles. That value is an assumption [A], fitted to the paper's Fig. 9 roofline, not measured.** It is set in `planning/instruction-timing-table.xlsx` (MXM, IW (from LW buffer)); the only exceptions are the two IW = 1 roofline comparison sweeps, labeled where they appear.
 
-Tests: 20 passed, 0 failed (`results/tests.log`).
+Tests: 21 passed, 0 failed (`results/tests.log`).
 
 ## ResNet
 
@@ -22,6 +22,17 @@ Refills on ResNet-101 / 152: 529 (0 underflows, 0 overflows) / 891 (0 underflows
 All three ResNet runs use IW = 10 [A, fitted to the paper's Fig. 9, not measured].
 
 ![ResNet throughput](figures/resnet_ips.png)
+
+## ResNet-101 / 152 projected the paper's way
+
+The paper did not run ResNet-101/152; it projected them from its ResNet-50, which differs from them only by repeated blocks (ISCA 2020 Sec. IV-F). Same method here: ResNet-50 cycles plus each extra bottleneck block at the steady cost of that stage's identity blocks in our ResNet-50 run (gap between consecutive block ends in `resnet50_layers.csv`). The full ResNet-101/152 simulations above are a cross-check, not the comparison.
+
+Steady block cost in ResNet-50: stage 1 5,302 cycles, stage 2 2,564 cycles, stage 3 1,559 cycles, stage 4 2,023 cycles.
+
+| model | extra blocks vs ResNet-50 | projected cycles | IPS @ 1 GHz | paper IPS | vs paper | full simulation |
+|---|---|---:|---:|---:|---:|---:|
+| ResNet-101 | +17 stage 3 | 76,391 | 13,090 | 14,300 | -8.5% | 80,685 |
+| ResNet-152 | +4 stage 2, +30 stage 3 | 106,916 | 9,353 | 10,700 | -12.6% | 113,204 |
 
 ## Sensitivity (ResNet-50)
 
