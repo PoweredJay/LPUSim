@@ -18,6 +18,7 @@ from
 The loaders and the roof constants are also used by scripts/report.py.
 """
 import argparse
+import math
 import csv
 import os
 
@@ -368,7 +369,7 @@ def resnet_figure(results, out_png):
     return out_png
 
 
-def sensitivity_figure(results, out_png, csv_name="latency_sensitivity.csv", model="ResNet-50", tick=100, pct_tick=0.2):
+def sensitivity_figure(results, out_png, csv_name="latency_sensitivity.csv", model="ResNet-50", tick=None, pct_tick=None):
     """Tornado chart: change in cycles when each assumed [A] value is halved or doubled alone."""
     import matplotlib
     matplotlib.use("Agg")
@@ -423,6 +424,14 @@ def sensitivity_figure(results, out_png, csv_name="latency_sensitivity.csv", mod
         ax.set_yticks([])
         ax.set_ylim(len(rows) - 0.4, -0.6)
         ax.set_xlim(lo - 0.15 * (hi - lo), hi + 0.15 * (hi - lo))
+
+        def nice(span, n=7):   # a 1/2/5 x 10^k step giving about n ticks across span
+            raw = span / n
+            k = 10 ** math.floor(math.log10(raw))
+            return next(m * k for m in (1, 2, 5, 10) if m * k >= raw)
+        span = 1.3 * (hi - lo)
+        tick = tick or nice(span)
+        pct_tick = pct_tick or nice(100 * span / base)
         ax.xaxis.set_major_locator(MultipleLocator(tick))
         ax.xaxis.set_minor_locator(MultipleLocator(tick / 2))
         ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: signed(v)))
