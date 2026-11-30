@@ -1,5 +1,5 @@
 # scripts/plots.py and scripts/report.py; planning/xlsx_to_csv.py needs only the standard library
-contourpy==1.4.0 --hash=sha256:e439ab450c93455feb0218532ded3e946ec7a9b5f459069f122cfa44b89229f6
+contourpy==1.4.0
 cycler==0.12.1
 fonttools==4.69.1
 kiwisolver==1.5.1
