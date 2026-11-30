@@ -286,13 +286,15 @@ def main():
     w("Open gaps:")
     w(f"* Lowest intensities ({p4} and {p8} ops/B, {cur[p4][4]:+.0f}% and {cur[p8][4]:+.0f}%): going from M = "
       f"{cur[p4][2]} to M = {cur[p8][2]} costs us {our_step} cycles (each plane streams 4 x M rows) and the paper "
-      f"about {paper_step:.0f}. This most likely is a weight-delivery limit (inference): the paper loads weights with all 32 streams per "
-      "direction, filling both planes of a hemisphere at once (409,600 weights in under 40 cycles, p. 152), while "
-      "our LW uses 16 streams and the two planes of a hemisphere share one set of weight slices. Spreading the "
-      "weights from 16 to 32 slices already moves this point from "
-      f"{paired[2][p4][4]:+.0f}% to {cur[p4][4]:+.0f}%; modeling the 32-stream load is the remaining step. The "
-      "paper values are not the cause: they were re-digitized from the PDF (`planning/digitize_fig9.py`) and "
-      "agree with the earlier transcription within 1%.")
+      f"about {paper_step:.0f}. Cause, from the schedule trace (`LPU_ROOFLINE_TRACE=1 roofline ...`): with 32 "
+      "weight slices both planes of a hemisphere load at once, as the paper describes (16 streams each, all 32 "
+      "streams of a direction, p. 152), so a plane's activation stream cannot start while the next loads run, and "
+      "the next load cannot start while the activations stream. Each round costs about 22 + M cycles instead of "
+      "about 22, i.e. 4M over the 4 rounds. The paper's points grow by only about 1.5 cycles per row here, so its "
+      "chip or compiler overlaps these better than our stream-register model allows; we have not found how. Not "
+      "the cause: the paper values (re-digitized from the PDF with `planning/digitize_fig9.py`, within 1% of the "
+      "earlier transcription) and the matmul shape (the paper's x values are exactly (2K-1)M/K with K = 320, our K; "
+      "N = 5120 fits best among N = 1280-10240).")
     w(f"* Highest intensity: the paper reaches {cur[top][1]:.0f} TOPS ({100 * cur[top][1] / PEAK:.0f}% of peak) at "
       f"{top:,} ops/B and we reach {cur[top][3]:.0f} ({100 * cur[top][3] / PEAK:.0f}%), {cur[top][4]:+.1f}%. Within "
       "the +-2.5% error of reading values off the figure.")

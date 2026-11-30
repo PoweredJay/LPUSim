@@ -73,8 +73,10 @@ The paper values are digitized from the PDF's Fig. 9 image (`planning/digitize_f
 point). Fig. 9 has two series: compiler-generated (weights next to the MXM, compared above) and
 hand-generated (weights mid-hemisphere). Our mid-hemisphere placement matches the hand-generated
 series within 8% at every point, with nothing fitted to it. Open gap: -5% and -9% at 8 and 16 ops/B
-against the compiler-generated series, most likely weight delivery (the paper loads both planes of a
-hemisphere at once over 32 streams; our LW uses 16). The high end is +1%, inside the reading error.
+against the compiler-generated series. Both planes of a hemisphere already load at once over all 32
+streams, as in the paper, so a plane's activations must wait for the next loads (about M extra cycles
+per round); the paper's chip overlaps these better, and we have not found how. The paper values and
+the matmul shape are ruled out as causes. The high end is +1%, inside the reading error.
 Full tables: `results/REPORT.md`.
 
 ### Latency sensitivity (`results/figures/latency_sensitivity.png`)

@@ -116,6 +116,10 @@ int main(int argc, char** argv) {
             cc.compile();
             IfetchStats ist;
             sim.run(build_program(cc, sch, sim, fp, IfetchOptions{}, &ist));   // bounded IQs + Ifetch
+            if (std::getenv("LPU_ROOFLINE_TRACE"))   // debug: dump the scheduled ops (queue, start, n, kind, label)
+                for (const auto& t : sch.trace())
+                    std::fprintf(stderr, "T q=%d pos=%d start=%lld n=%d kind=%c %s\n", t.queue, t.pos,
+                                 static_cast<long long>(t.start), t.n, t.kind, t.label.c_str());
             const auto got = cc.read_tensor(net.output, sim);
             std::size_t diff = 0;
             for (std::size_t i = 0; i < got.size(); ++i) diff += got[i] != gold.act[static_cast<std::size_t>(net.output)][i];
