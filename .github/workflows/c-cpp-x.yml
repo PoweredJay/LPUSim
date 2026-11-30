@@ -25,7 +25,7 @@ jobs:
       - name: Install pinned dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install --require-hashes -r requirements.txt   # drop --require-hashes if you didn't use hashes
+          pip install -r requirements.txt
 
       - name: Build
         run: make
