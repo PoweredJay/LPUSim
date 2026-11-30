@@ -50,7 +50,7 @@ struct IfetchStats {
 
 // Emits the scheduler's program, plans and places the Ifetch pipelines, assigns every
 // entry its bytes in its IQ's text, and writes the fetched text into MEM.
-sim::Program build_program(Compiler& cc, sched::Scheduler& sch, sim::Simulator& sim, const sim::Floorplan& fp,
+sim::Program build_program(TextAllocator& cc, sched::Scheduler& sch, sim::Simulator& sim, const sim::Floorplan& fp,
                            const IfetchOptions& opt, IfetchStats* st);
 
 }  // namespace comp

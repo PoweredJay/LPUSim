@@ -195,6 +195,12 @@ struct LatencyTable {
     Lat vxm_convert{1, 0, 1, "A", "default: shift+round+saturate"};
     Lat vxm_relu{1, 0, 1, "A", "default"};
     Lat vxm_max{1, 0, 1, "A", "default"};
+    // fp32 VXM ops (toy Llama). Blank in the xlsx, so all [A]; a two-operand int mul uses vxm_mul.
+    Lat vxm_fp_add{3, 0, 1, "A", "default: fp32 add"};
+    Lat vxm_fp_mul{3, 0, 1, "A", "default: fp32 multiply"};
+    Lat vxm_fp_minmax{1, 0, 1, "A", "default: fp32 min/max (compare)"};
+    Lat vxm_fp_cvt{1, 0, 1, "A", "default: int <-> fp32"};
+    Lat vxm_fp_func{8, 0, 1, "A", "default: fp32 exp, tanh, rsqrt"};
     Lat mxm_lw{1, 0, 1, "A", "LW: 1 issue per cycle, Repeat 20 = one plane"};
     Lat mxm_iw{1, 0, 1, "A", "IW from LW buffer (T5)"};
     Lat mxm_abc{20, 0, 1, "I", "ABC d_func 20 (HC34, T1)"};
@@ -204,7 +210,8 @@ struct LatencyTable {
     double clock_ghz = 1.0; // the paper's math uses 1 GHz; 0.9 GHz nominal
 
     bool load_csv(const std::string& path, std::string* log);
-    const Lat& of(Opcode op) const;
+    const Lat& of(Opcode op) const;           // integer ops
+    const Lat& of(const Instruction& in) const;   // picks the fp32 row when the op is fp32
     // Look up a latency by its command-line name (mem_read, vxm_add, mxm_abc, ...); nullptr if unknown.
     Lat* find(const std::string& name);
     void dump_csv(const std::string& path) const;

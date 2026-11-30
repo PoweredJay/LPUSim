@@ -150,3 +150,20 @@ time and adds 19 cycles at the end.
 sensitivity runs, roofline sweeps, the latency sweep (`scripts/sensitivity.py`, each [A] value halved
 and doubled), `scripts/plots.py`, `scripts/report.py`. Every number in the
 README is in `results/REPORT.md`, which that last step computes from the run outputs.
+
+## 9. Toy Llama (`llama_model.*`, `llama.*`, `main_llama.cpp`) [Ours]
+
+Prefill of 64 tokens: d_model 320, 5 heads x 64, SwiGLU 960, vocab 640, random weights. Run it with
+`make -C src B=... && cd src && $B/llama` (`--layers`, `--seed`, `--tokens`, `--lat`, `--break`).
+The golden model defines every rounding; the run must match all intermediates and int32 logits.
+
+* No SXM op. K, X and V^T are written to MEM at run time (row r in slice r % 16) and LW'd as tiles:
+  ABC(q) on K gives all heads' scores, ABC(W_V row) on X gives V^T, ABC(p) on V^T gives A.V.
+* Lane sums (RMSNorm, softmax) are ABCs on an all-ones tile, two int8 digits each.
+* RoPE uses a second, row-permuted weight tile for rot(q).
+* VXM additions: two-operand int multiply; fp32 add, mul, max, min, exp, tanh, rsqrt, and int <-> fp32
+  convert. A binary op without src[1] takes its immediate. Latencies are [A] (`LatencyTable::vxm_fp_*`).
+  fp32 immediates, like the int ones, are carried by the simulator and not packed in the 32-bit text.
+* Golden and simulator call the same libm exp / tanh, so the check does not test a hardware
+  approximation of them.
+* Softmax does not subtract the maximum: scores are clipped at 8 and exp is 15-bit fixed point.

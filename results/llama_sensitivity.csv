@@ -1,0 +1,16 @@
+key,instruction,tag,unit,assumed,baseline_cycles,half_cycles,double_cycles,swing_cycles
+sxm_hops,SXM crossing,A,hops,4,5504,5416,5680,264
+vxm_fp_func,"VXM exp, tanh, rsqrt",A,cycles,8,5504,5464,5591,127
+vxm_mul,VXM int mul,A,cycles,2,5504,5477,5558,81
+vxm_fp_mul,VXM fp32 mul,A,cycles,3,5504,,5560,56
+mem_read,MEM read,A,cycles,1,5504,,5525,21
+vxm_fp_cvt,VXM int/fp32 convert,A,cycles,1,5504,,5522,18
+vxm_convert,VXM int convert,A,cycles,1,5504,,5521,17
+vxm_add,VXM int add,A,cycles,1,5504,,5517,13
+vxm_max,VXM int max,A,cycles,1,5504,,5511,7
+mem_gather,MEM gather,A,cycles,2,5504,5503,5506,3
+vxm_fp_add,VXM fp32 add,A,cycles,3,5504,,5501,3
+vxm_fp_minmax,VXM fp32 min/max,A,cycles,1,5504,,5506,2
+mxm_lw,MXM load weights (LW),A,cycles,1,5504,,5506,2
+mxm_iw,MXM install weights (IW),A,cycles,1,5504,,5506,2
+mem_write,MEM write,A,cycles,1,5504,,5505,1

@@ -32,6 +32,27 @@ def fit(points, low_max=32, high_min=256):
     return a, b
 
 
+BLOCKS = {50: (3, 4, 6, 3), 101: (3, 4, 23, 3), 152: (3, 8, 36, 3)}   # bottleneck blocks per stage
+
+
+def paper_projection(results, base_cycles):
+    """ResNet-101/152 cycles projected from the ResNet-50 run, as the paper did (Sec. IV-F):
+    ResNet-50 cycles + extra blocks x the stage's steady block cost (gap between consecutive
+    identity-block ends, l{s}.{i}.c3, in resnet50_layers.csv)."""
+    import csv
+    with open(os.path.join(results, "resnet50_layers.csv")) as f:
+        end = {r["name"]: int(r["last_cycle"]) for r in csv.DictReader(f)}
+    pitch = {}
+    for s, n in enumerate(BLOCKS[50]):
+        e = [end[f"l{s + 1}.{i}.c3"] for i in range(n)]
+        pitch[s] = (e[-1] - e[0]) / (n - 1)
+    out = {"pitch": pitch}
+    for d in (101, 152):
+        extra = {s: BLOCKS[d][s] - BLOCKS[50][s] for s in range(4) if BLOCKS[d][s] != BLOCKS[50][s]}
+        out[d] = {"extra": extra, "cycles": base_cycles + sum(n * pitch[s] for s, n in extra.items())}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default=os.path.join(ROOT, "results"))
@@ -86,6 +107,25 @@ def main():
         for d in (101, 152)) + ".")
     w("")
     w("![ResNet throughput](figures/resnet_ips.png)")
+    w("")
+    w("## ResNet-101 / 152 projected the paper's way")
+    w("")
+    w("The paper did not run ResNet-101/152; it projected them from its ResNet-50, which differs from them "
+      "only by repeated blocks (ISCA 2020 Sec. IV-F). Same method here: ResNet-50 cycles plus each extra bottleneck block at the steady cost of "
+      "that stage's identity blocks in our ResNet-50 run (gap between consecutive block ends in "
+      "`resnet50_layers.csv`). The full ResNet-101/152 simulations above are a cross-check, not the comparison.")
+    w("")
+    proj = paper_projection(R, base)
+    w("Steady block cost in ResNet-50: " + ", ".join(f"stage {s + 1} {c:,.0f} cycles" for s, c in proj["pitch"].items()) + ".")
+    w("")
+    w("| model | extra blocks vs ResNet-50 | projected cycles | IPS @ 1 GHz | paper IPS | vs paper | full simulation |")
+    w("|---|---|---:|---:|---:|---:|---:|")
+    for d in (101, 152):
+        p = proj[d]
+        extra = ", ".join(f"+{n} stage {s + 1}" for s, n in p["extra"].items())
+        ips = 1e9 / p["cycles"]
+        w(f"| ResNet-{d} | {extra} | {p['cycles']:,.0f} | {ips:,.0f} | {nets[d]['paper_ips']:,} | "
+          f"{100.0 * (ips / nets[d]['paper_ips'] - 1):+.1f}% | {nets[d]['cycles']:,} |")
     w("")
     w("## Sensitivity (ResNet-50)")
     w("")

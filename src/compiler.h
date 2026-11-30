@@ -95,7 +95,13 @@ struct Layout {
     std::vector<Word> words;
 };
 
-class Compiler {
+// Where build_program puts the instruction text that does not fit in the IQs.
+struct TextAllocator {
+    virtual ~TextAllocator() = default;
+    virtual bool alloc_text(int g, int words, int* bank, int* base, bool commit) = 0;
+};
+
+class Compiler : public TextAllocator {
 public:
     Compiler(const Net& net, sim::Simulator& loader, sched::Scheduler& sch, const sim::Floorplan& fp,
              CompileOptions opt = {});
@@ -128,7 +134,7 @@ public:
 
     // Instruction text for Ifetch: `words` never-used MEM words on slice g (a constant, so only
     // clean space - never space runtime data used). commit = false only checks for room.
-    bool alloc_text(int g, int words, int* bank, int* base, bool commit);
+    bool alloc_text(int g, int words, int* bank, int* base, bool commit) override;
     std::uint64_t text_words = 0;
 
 private:

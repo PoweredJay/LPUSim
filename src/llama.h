@@ -1,0 +1,107 @@
+// llama.h - lowers the toy Llama (llama_model.h) onto the LPU, using the same scheduler, simulator
+// and Ifetch planner as the ResNet compiler. No SXM op is used (see ARCHITECTURE.md for the rules):
+//  * one 320-byte MEM word per token per 320 channels;
+//  * matrices that only exist at run time (K, X, V^T) are written 16-way interleaved into MEM (row r
+//    in slice r % 16) and then LW'd like any weight tile. Rows are (head, token) = head * 64 + token:
+//      scores  ABC(q_t) on K tile:  y[(h,f)] = q_t,h . k_f,h   (K row masked to head h by a Gather)
+//      V^T     ABC(W_V row d) on X tile (row (h,f) = x_f): y[(h,f)] = V[f][d], masked to d's head
+//      A.V     ABC(p_t) on the V^T tile
+//  * lane sums (RMSNorm, softmax) are ABCs on an all-ones tile, two int8 digits at a time
+//    (value = 256 hi + lo; lo is byte plane 0 of the int32 edge).
+// Streams cannot buffer, so a value used twice with different delays is read (or recomputed) twice.
+#pragma once
+
+#include <array>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "compiler.h"
+#include "llama_model.h"
+#include "sched.h"
+
+namespace lpu {
+namespace llama {
+
+// n words, the same words in every slice of `slices` (replicas), or byte planes of an int32 buffer.
+struct Buf { std::vector<int> slices; int bank = 0, base = 0, n = 0; };
+// 320 x 320 tile: row f in slice f % 16, word base + (f / 16) % words_per_slice.
+struct Tile { std::vector<int> slices; int bank = 0, base = 0, words = kSuperlanes; bool west = true; int id = -1; };
+
+struct StageStat { std::string name; std::int64_t first = INT64_MAX, last = 0; std::uint64_t abc = 0; };
+
+class LlamaCompiler : public comp::TextAllocator {
+public:
+    LlamaCompiler(const Net& net, sim::Simulator& loader, sched::Scheduler& sch, const sim::Floorplan& fp);
+    void compile(const std::vector<int>& tokens);
+    bool alloc_text(int g, int words, int* bank, int* base, bool commit) override;
+
+    // Intermediates after the run, "name" = layer index + "." + field of LayerTrace ("0.n1"),
+    // or x0 / nf; empty string = all match.
+    std::string compare(const Golden& gold, sim::Simulator& s, int* checked) const;
+    std::size_t wrong_logits(const Golden& gold, sim::Simulator& s) const;
+
+    std::vector<StageStat> stages;
+    std::uint64_t weight_words = 0, aux_words = 0, runtime_words = 0, text_words = 0;
+
+private:
+    struct AbcUse { int plane, abc, iw; };
+    struct Pipe {
+        sched::Pipeline p;
+        std::vector<int> rd;
+        std::vector<AbcUse> abcs;
+        int n;
+    };
+    struct PlaneState { std::int64_t w_ready = 0, abc_end = 0; int tile = -1; };
+    enum Kind { Dyn, Aux };
+
+    // memory
+    Buf alloc(Kind k, bool west, int copies, int n, const std::vector<const Buf*>& avoid = {});
+    Tile alloc_tile(bool runtime, bool west, int words = kSuperlanes);
+    Buf load_buf(const Mat& m, bool west, int copies);                    // constant words [n][320]
+    Tile load_tile(const Mat& w, int row0, int rows, int col0, int cols, int stride, bool west);
+
+    // pipeline building
+    Pipe pipe(const std::string& name, int n);
+    int rd(Pipe& P, const Buf& b, int pref = 0, int off = 0);
+    int vx(Pipe& P, Opcode op, int ea, int wa, int eb, int wb, int wout, std::int32_t imm,
+           DataType in = DataType::Int8, DataType out = DataType::Int8, int suba = 0);
+    int fx(Pipe& P, Opcode op, int ea, int eb = -1, float imm = 0);       // fp32 op
+    int i2f(Pipe& P, int e, int w);
+    int f2i8(Pipe& P, int e);
+    int abc(Pipe& P, const Tile& t, int e, int sub = 0);
+    int two_digit(Pipe& P, int ehi, int whi, int elo, int wlo);           // 256 hi + lo
+    int requant(Pipe& P, int acc, const Requant& r, const Buf* res);
+    void wr(Pipe& P, int e, const Buf& b, int sub = 0);
+    void wr_tile(Pipe& P, int e, const Tile& t, int row0);
+    void place(Pipe& P);
+
+    // layers
+    void embed(const std::vector<int>& tokens);
+    Buf rmsnorm(const std::string& name, const Buf& x, float c, int copies, const Tile* xt);
+    Buf linear(const std::string& name, const std::vector<const Buf*>& x, const std::vector<const Tile*>& w, const Requant& r,
+               const Buf* res, int copies, bool west, int pref);
+    Buf rope_proj(const std::string& name, const Buf& n, const Tile& w, const Tile& wr2, const Requant& r, int copies,
+                  bool west, int pref);
+    Buf attention(int l, const Buf& x, Buf* n1);
+    Buf swiglu(int l, const Buf& x1);
+
+    const Net& net_;
+    sim::Simulator& sim_;
+    sched::Scheduler& sch_;
+    const sim::Floorplan& fp_;
+    std::array<std::array<int, 2>, sim::kMemSlices> next_{};   // bump pointer per slice and bank
+    std::vector<int> use_;
+    std::array<PlaneState, sim::kPlanes> planes_;
+    int next_tile_ = 0, flip_ = 0;
+    std::map<int, Tile> tiles_;
+    Tile ones_, block_;
+    Buf x_, causal_, vmask_, cos_, sin_;
+    std::map<std::string, Buf> out_;        // name -> buffer for compare()
+    std::map<std::string, Tile> out_tile_;
+    std::vector<Buf> logits_;
+    std::string stage_;
+};
+
+}  // namespace llama
+}  // namespace lpu

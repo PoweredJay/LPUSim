@@ -19,7 +19,7 @@ build:
 	$(MAKE) -C src B="$(B)" all
 
 test: build
-	cd src && "$(B)/tests" && "$(B)/tests_layers"
+	cd src && "$(B)/tests" && "$(B)/tests_layers" && "$(B)/llama"
 
 # Just the three ResNets (about 15 s): results/resnet{50,101,152}_summary.json and CSVs, plus a
 # one-line summary each. ResNet-101/152 do not fit on-chip, so they run with --alias-weights
@@ -48,7 +48,13 @@ sensitivity: build
 	@if "$(PY)" -c "import matplotlib" 2>/dev/null; then "$(PY)" -I scripts/plots.py --only sensitivity; \
 	  else echo "(chart skipped: $(PY) has no matplotlib; use make sensitivity PYTHON=/path/to/python3)"; fi
 
+# Toy Llama runs and figures: results/llama_*.csv and results/figures/llama_*.png
+llama: build
+	"$(PY)" -I scripts/llama_runs.py --bin "$(B)/llama"
+	@if "$(PY)" -c "import matplotlib" 2>/dev/null; then "$(PY)" -I scripts/plots.py --only llama; \
+	  else echo "(charts skipped: $(PY) has no matplotlib; use make llama PYTHON=/path/to/python3)"; fi
+
 clean:
 	rm -rf "$(B)"
 
-.PHONY: reproduce build test resnet sensitivity clean
+.PHONY: reproduce build test resnet sensitivity llama clean

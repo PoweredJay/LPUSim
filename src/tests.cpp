@@ -6,7 +6,10 @@
 //   3  three adds competing for the same slices (reservation table)
 //   3b a hand-broken schedule is caught by the simulator
 //   5+ matmul / maxpool / conv / bottleneck live in compiler tests (tests_layers.cpp)
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <random>
 #include <string>
 
@@ -344,6 +347,101 @@ static bool test_ifetch_chunks() {
                      " underflows; " + std::to_string(lead_late) + " cycles before: " + std::to_string(late.first) + " underflows");
 }
 
+// One VXM op at a time, on random lanes, against scalar C++: two-operand int multiply, fp32 add /
+// mul / max / min (stream and immediate operand), exp, tanh, rsqrt, and both conversions.
+static bool test_vxm_fp() {
+    struct Case { const char* name; Opcode op; DataType in, out; int wa, wb, wout; float imm; };
+    const DataType I8 = DataType::Int8, I32 = DataType::Int32, F = DataType::Fp32;
+    const Case cases[] = {
+        {"imul", Opcode::VxmMul, I8, I32, 1, 1, 4, 0},      {"add", Opcode::VxmAdd, F, F, 4, 4, 4, 0},
+        {"mul", Opcode::VxmMul, F, F, 4, 4, 4, 0},          {"max", Opcode::VxmMax, F, F, 4, 4, 4, 0},
+        {"min imm", Opcode::VxmMin, F, F, 4, 0, 4, 0.5f},   {"mul imm", Opcode::VxmMul, F, F, 4, 0, 4, -1.75f},
+        {"exp", Opcode::VxmExp, F, F, 4, 0, 4, 0},          {"tanh", Opcode::VxmTanh, F, F, 4, 0, 4, 0},
+        {"rsqrt", Opcode::VxmRsqrt, F, F, 4, 0, 4, 0},      {"i2f", Opcode::VxmConvert, I8, F, 1, 0, 4, 0},
+        {"f2i8", Opcode::VxmConvert, F, I8, 4, 0, 1, 0},    {"f2i32", Opcode::VxmConvert, F, I32, 4, 0, 4, 0}};
+    int bad = 0;
+    std::uint64_t viol = 0;
+    std::string lat_s;
+    std::mt19937 rng(5);
+    for (const Case& c : cases) {
+        Floorplan fp;
+        LatencyTable lat;
+        Scheduler sch(fp, lat);
+        Simulator s(fp, lat);
+        Pipeline p;
+        p.name = c.name;
+        POp v = make_vxm(c.op, 1);
+        v.ins.in.dtype = c.in;
+        v.ins.in.dst_dtype = c.out;
+        if (c.imm != 0) std::memcpy(&v.ins.in.imm, &c.imm, 4);
+        const int vid = p.add_op(v);
+        float fa[kLanes], fb[kLanes];
+        std::int8_t ia[kLanes], ib[kLanes];
+        for (int i = 0; i < kLanes; ++i) {
+            fa[i] = static_cast<float>(static_cast<int>(rng() % 20001) - 10000) / 1000.0f * (c.op == Opcode::VxmConvert ? 30.0f : 1.0f);
+            if (c.op == Opcode::VxmRsqrt) fa[i] = std::fabs(fa[i]) + 0.001f;
+            fb[i] = static_cast<float>(static_cast<int>(rng() % 20001) - 10000) / 1000.0f;
+            ia[i] = static_cast<std::int8_t>(rng());
+            ib[i] = static_cast<std::int8_t>(rng());
+        }
+        for (int k = 0; k < 2; ++k) {
+            const int w = k ? c.wb : c.wa;
+            if (!w) continue;
+            const int e = p.add_edge(w);
+            for (int b = 0; b < w; ++b) {
+                const int g = Floorplan::mem_global(k == 0, b);
+                for (int i = 0; i < kLanes; ++i) {
+                    std::uint32_t u;
+                    std::memcpy(&u, k ? &fb[i] : &fa[i], 4);
+                    s.mem(g)[10][static_cast<std::size_t>(i)] =
+                        w == 1 ? static_cast<std::uint8_t>(k ? ib[i] : ia[i]) : static_cast<std::uint8_t>(u >> (8 * b));
+                }
+                p.produce(p.add_op(make_read(g, 10, 1)), e, b, 1);
+            }
+            p.consume(vid, k, e, 0, w);
+        }
+        const int eo = p.add_edge(c.wout);
+        p.produce(vid, eo, 0, c.wout);
+        for (int b = 0; b < c.wout; ++b) p.consume(p.add_op(make_write(Floorplan::mem_global(true, 8 + b), 20, 1)), 0, eo, b, 1);
+        sch.place(p);
+        s.run(sch.emit());
+        viol += s.violations;
+        lat_s += std::string(c.name) + " " + std::to_string(lat.of(v.ins.in).d_func) + ", ";
+        int cb = 0;
+        for (int i = 0; i < kLanes; ++i) {
+            const float x = fa[i], z = c.wb ? fb[i] : c.imm;
+            float r = 0;
+            std::uint32_t want;
+            switch (c.op) {
+                case Opcode::VxmAdd: r = x + z; break;
+                case Opcode::VxmMul: r = x * z; break;
+                case Opcode::VxmMax: r = x > z ? x : z; break;
+                case Opcode::VxmMin: r = x < z ? x : z; break;
+                case Opcode::VxmExp: r = std::exp(x); break;
+                case Opcode::VxmTanh: r = std::tanh(x); break;
+                case Opcode::VxmRsqrt: r = 1.0f / std::sqrt(x); break;
+                default: r = static_cast<float>(ia[i]); break;
+            }
+            std::memcpy(&want, &r, 4);
+            if (c.op == Opcode::VxmMul && c.in == I8) want = static_cast<std::uint32_t>(int(ia[i]) * int(ib[i]));
+            if (c.op == Opcode::VxmConvert && c.in == F) {
+                float q = std::nearbyint(x);
+                if (c.out == I8) q = std::max(-128.0f, std::min(127.0f, q));
+                want = static_cast<std::uint32_t>(static_cast<std::int32_t>(q));
+            }
+            std::uint32_t got = 0;
+            for (int b = 0; b < c.wout; ++b)
+                got |= static_cast<std::uint32_t>(s.mem(Floorplan::mem_global(true, 8 + b))[20][static_cast<std::size_t>(i)]) << (8 * b);
+            if (c.wout == 1) want &= 0xff;
+            cb += got != want;
+        }
+        if (cb) lat_s += "(" + std::to_string(cb) + " bad) ";
+        bad += cb;
+    }
+    return check("8  VXM: two-operand int mul, fp32 add/mul/max/min, exp, tanh, rsqrt, conversions", bad == 0 && viol == 0,
+                 "d_func " + lat_s + "bad lanes " + std::to_string(bad) + ", violations " + std::to_string(viol));
+}
+
 int main() {
     int fails = 0;
     fails += !test_streams_equivalence();
@@ -356,6 +454,7 @@ int main() {
     fails += !test_iq_map();
     fails += !test_iq_bounds();
     fails += !test_ifetch_chunks();
+    fails += !test_vxm_fp();
     std::printf("\n%s (%d failed)\n", fails ? "FAILED" : "ALL PASSED", fails);
     return fails ? 1 : 0;
 }

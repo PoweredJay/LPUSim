@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Toy-Llama runs behind the Llama figures (2 layers, 64 tokens unless stated).
+
+    python3 scripts/llama_runs.py --bin build/llama       (or: make llama)
+
+Writes results/llama_stages.csv, llama_activity.csv (baseline run), llama_layers.csv (1, 2, 4, 8
+layers) and llama_sensitivity.csv (each assumed [A] latency halved and doubled alone, same columns
+as latency_sensitivity.csv). Exits non-zero if any run has a violation or is not bit-exact.
+"""
+import argparse
+import csv
+import os
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Defaults are read from src/lpusim.h; relu is left out because the Llama lowering never uses it.
+PARAMS = [("mem_read", "MEM read"), ("mem_write", "MEM write"), ("mem_gather", "MEM gather"),
+          ("vxm_add", "VXM int add"), ("vxm_mul", "VXM int mul"), ("vxm_convert", "VXM int convert"),
+          ("vxm_max", "VXM int max"), ("vxm_fp_add", "VXM fp32 add"), ("vxm_fp_mul", "VXM fp32 mul"),
+          ("vxm_fp_minmax", "VXM fp32 min/max"), ("vxm_fp_cvt", "VXM int/fp32 convert"),
+          ("vxm_fp_func", "VXM exp, tanh, rsqrt"), ("mxm_lw", "MXM load weights (LW)"),
+          ("mxm_iw", "MXM install weights (IW)")]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bin", default=os.path.join(ROOT, "build", "llama"))
+    ap.add_argument("--results", default=os.path.join(ROOT, "results"))
+    ap.add_argument("--latency", default=os.path.join(ROOT, "planning", "instruction-timing-table.csv"))
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    a = ap.parse_args()
+    os.makedirs(a.results, exist_ok=True)
+
+    def run(*flags):
+        p = subprocess.run([a.bin, "--latency", a.latency, *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        m = re.search(r"tokens: (\d+) cycles, (\d+) ABC", p.stdout)
+        if p.returncode != 0 or not m:
+            sys.exit(f"error: llama {' '.join(flags)} failed:\n" + "\n".join(p.stdout.splitlines()[-6:]))
+        return int(m.group(1)), int(m.group(2))
+
+    def write(name, header, rows):
+        with open(os.path.join(a.results, name), "w", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(header.split(","))
+            w.writerows(rows)
+
+    base, _ = run("--csv", os.path.join(a.results, "llama_stages.csv"),
+                  "--activity", os.path.join(a.results, "llama_activity.csv"))
+    write("llama_layers.csv", "layers,cycles,abc", [[n, *run("--layers", str(n))] for n in (1, 2, 4, 8)])
+
+    with open(os.path.join(ROOT, "src", "lpusim.h"), encoding="utf-8") as f:
+        src = f.read()
+    params = [("sxm_hops", "SXM crossing", int(re.search(r"int sxm_hops = (\d+)", src).group(1)), "hops")]
+    for key, label in PARAMS:
+        params.append((key, label, int(re.search(r"Lat " + key + r"\{(\d+)", src).group(1)), "cycles"))
+
+    def flags(key, v):
+        return ["--sxm-hops", str(v)] if key == "sxm_hops" else ["--lat", f"{key}={v}"]
+
+    jobs = {}
+    with ThreadPoolExecutor(a.jobs) as ex:
+        for key, _, v, _ in params:
+            if v % 2 == 0:
+                jobs[key, "half"] = ex.submit(run, *flags(key, v // 2))
+            jobs[key, "double"] = ex.submit(run, *flags(key, v * 2))
+    cyc = {k: j.result()[0] for k, j in jobs.items()}
+    rows = []
+    for key, label, v, unit in params:
+        half, dbl = cyc.get((key, "half")), cyc[key, "double"]
+        ends = [base, dbl] + ([half] if half is not None else [])
+        rows.append([key, label, "A", unit, v, base, "" if half is None else half, dbl, max(ends) - min(ends)])
+    rows.sort(key=lambda r: -r[-1])
+    write("llama_sensitivity.csv",
+          "key,instruction,tag,unit,assumed,baseline_cycles,half_cycles,double_cycles,swing_cycles", rows)
+    print(f"wrote results/llama_*.csv (baseline {base:,} cycles, {len(cyc) + 5} runs, all bit-exact)")
+
+
+if __name__ == "__main__":
+    main()

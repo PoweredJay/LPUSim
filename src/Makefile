@@ -3,12 +3,12 @@
 # Run:    make run-tests | make run-resnet | make run-roofline   (outputs to ../results)
 # Everything at once (build, tests, every run, figures, results/REPORT.md): `make` in the repo root.
 CXX      ?= g++
-CXXFLAGS ?= -std=c++17 -O3 -Wall -Wextra
+CXXFLAGS ?= -std=c++17 -O3 -ffp-contract=off -Wall -Wextra
 B        ?= build
 CORE     := compiler.cpp model.cpp lpusim.cpp sched.cpp ifetch.cpp
 HDRS     := $(wildcard *.h) ../modules_full.h
 
-all: $(B)/tests $(B)/tests_layers $(B)/resnet $(B)/roofline $(B)/viz_layers
+all: $(B)/tests $(B)/tests_layers $(B)/resnet $(B)/roofline $(B)/viz_layers $(B)/llama
 
 $(B):
 	mkdir -p $(B)
@@ -20,13 +20,15 @@ $(B)/resnet: main_resnet.cpp report.cpp $(CORE) $(HDRS) | $(B)
 	$(CXX) $(CXXFLAGS) -o $@ main_resnet.cpp report.cpp $(CORE)
 $(B)/viz_layers: viz_layers.cpp $(CORE) $(HDRS) | $(B)
 	$(CXX) $(CXXFLAGS) -o $@ viz_layers.cpp $(CORE)
+$(B)/llama: main_llama.cpp llama.cpp llama_model.cpp $(CORE) $(HDRS) | $(B)
+	$(CXX) $(CXXFLAGS) -o $@ main_llama.cpp llama.cpp llama_model.cpp $(CORE)
 $(B)/roofline: roofline.cpp $(CORE) $(HDRS) | $(B)
 	$(CXX) $(CXXFLAGS) -o $@ roofline.cpp $(CORE)
 
 # The binaries resolve ../planning and ../results relative to the working dir, so run from here.
 LAT := ../planning/instruction-timing-table.csv
 run-tests: all
-	$(B)/tests && $(B)/tests_layers
+	$(B)/tests && $(B)/tests_layers && $(B)/llama
 run-resnet: $(B)/resnet
 	mkdir -p ../results
 	$(B)/resnet --depth 50 --latency $(LAT) --out ../results
