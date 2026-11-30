@@ -148,7 +148,10 @@ def roofline_figure(results, planning, out_png):
             color=INK2, fontsize=9)
 
     ax.plot([p[0] for p in paper], [p[1] for p in paper], ls="none", marker="D", ms=7, mfc=SURFACE, mec=PAPER,
-            mew=1.6, label="paper, Fig. 9 (measured on the chip; not simulated)", zorder=2)
+            mew=1.6, label="paper, Fig. 9 compiler-generated, weights in MEM43 (measured; not simulated)", zorder=2)
+    hand = load_paper(os.path.join(planning, "paper_fig9_hand.csv"))
+    ax.plot([p[0] for p in hand], [p[1] for p in hand], ls="none", marker="v", ms=7, mfc=SURFACE, mec=INK2,
+            mew=1.4, label="paper, Fig. 9 hand-generated, weights in MEM22 (measured; not simulated)", zorder=2)
     for i, n in enumerate(names):
         pts = rl[n]
         ax.plot([p[1] for p in pts], [p[3] for p in pts], color=SERIES[i], lw=2, marker=MARKERS[i], ms=6.5,

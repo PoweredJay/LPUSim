@@ -286,11 +286,29 @@ def main():
     w("Open gaps:")
     w(f"* Lowest intensities ({p4} and {p8} ops/B, {cur[p4][4]:+.0f}% and {cur[p8][4]:+.0f}%): going from M = "
       f"{cur[p4][2]} to M = {cur[p8][2]} costs us {our_step} cycles (each plane streams 4 x M rows) and the paper "
-      f"about {paper_step:.0f}. Not explained yet. The paper values were transcribed from an earlier chart, not "
-      "re-read from the PDF, so they are checked first.")
+      f"about {paper_step:.0f}. This most likely is a weight-delivery limit (inference): the paper loads weights with all 32 streams per "
+      "direction, filling both planes of a hemisphere at once (409,600 weights in under 40 cycles, p. 152), while "
+      "our LW uses 16 streams and the two planes of a hemisphere share one set of weight slices. Spreading the "
+      "weights from 16 to 32 slices already moves this point from "
+      f"{paired[2][p4][4]:+.0f}% to {cur[p4][4]:+.0f}%; modeling the 32-stream load is the remaining step. The "
+      "paper values are not the cause: they were re-digitized from the PDF (`planning/digitize_fig9.py`) and "
+      "agree with the earlier transcription within 1%.")
     w(f"* Highest intensity: the paper reaches {cur[top][1]:.0f} TOPS ({100 * cur[top][1] / PEAK:.0f}% of peak) at "
       f"{top:,} ops/B and we reach {cur[top][3]:.0f} ({100 * cur[top][3] / PEAK:.0f}%), {cur[top][4]:+.1f}%. Within "
-      "the error of reading values off a figure; no cause identified.")
+      "the +-2.5% error of reading values off the figure.")
+    w("")
+    # ---- independent check: the paper's hand-generated series (weights mid-hemisphere)
+    hand = load_paper(os.path.join(a.planning, "paper_fig9_hand.csv"))
+    mid = next(n for n in names if "mid" in n)
+    ph = pair_with_paper(rl[mid], hand)
+    w("### Second check: the paper's hand-generated series")
+    w("")
+    w("Fig. 9 has two series. The one above is \"Compiler-generated\" (weights in MEM43, next to the MXM). The "
+      "other, \"Hand-generated code\", places weights in MEM22, mid-hemisphere (`planning/paper_fig9_hand.csv`; "
+      "its markers above 511 ops/B are hidden behind the red ones). Nothing in our model was fitted to it, and "
+      f"our {mid} placement is the closest match: " +
+      ", ".join(f"{px:,} ops/B {pct:+.0f}%" for px, _, _, _, pct in ph) +
+      f". Every point is within {max(abs(p[4]) for p in ph):.0f}% of the paper, including the low end.")
     w("")
     w("![roofline](figures/roofline.png)")
     w("")

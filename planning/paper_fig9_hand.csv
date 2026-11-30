@@ -1,0 +1,13 @@
+# Paper reference points: Abts et al., "Think Fast: A Tensor Streaming Processor", ISCA 2020, Fig. 9 (p. 155),
+# blue, "Hand-generated code": weights in MEM22, mid-hemisphere (the figure notes a few cycles of added transit delay). Throughput at 1 GHz vs ops per weight byte (the paper's "offered load").
+# Digitized from the figure image in the PDF by planning/digitize_fig9.py (log-gridline fit, max residual 0.007 decades);
+# each value is +-2.5% (one pixel). The paper does not state the matmul shape or how cycles were counted. Not simulated.
+# Our sweep's ops/B is 2M; plots.py pairs each paper x with the simulated M whose 2M is within 1%.
+ops_per_weight_byte,tops_1ghz
+8,41.3
+16,76.2
+32,143.4
+64,242.4
+128,375.5
+200,464.4
+511,611.5

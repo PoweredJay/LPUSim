@@ -81,31 +81,35 @@ Paper values from `planning/paper_fig9.csv` (see its header for where they come 
 | paper ops/B | paper TOPS | sim M | 16 slices, IW = 1, no drain | 16 slices, IW = 10 fitted | 16 slices, current | 32 slices, IW = 1, no drain | 32 slices, IW = 10 fitted | **32 slices, current** |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 8 | 59 | 4 | 46.2 (-21.8%) | 41.0 (-30.6%) | 46.2 (-21.8%) | 56.0 (-5.1%) | 48.5 (-17.7%) | 56.0 (-5.1%) |
-| 16 | 116 | 8 | 91.0 (-21.5%) | 80.9 (-30.3%) | 91.0 (-21.5%) | 104.9 (-9.6%) | 91.7 (-21.0%) | 104.9 (-9.6%) |
-| 32 | 194 | 16 | 177.1 (-8.7%) | 157.9 (-18.6%) | 177.1 (-8.7%) | 185.9 (-4.2%) | 164.9 (-15.0%) | 185.9 (-4.2%) |
-| 64 | 309 | 32 | 336.1 (+8.8%) | 301.3 (-2.5%) | 297.9 (-3.6%) | 341.6 (+10.5%) | 306.6 (-0.8%) | 303.1 (-1.9%) |
-| 128 | 453 | 64 | 499.3 (+10.2%) | 459.9 (+1.5%) | 436.9 (-3.6%) | 506.6 (+11.8%) | 466.0 (+2.9%) | 442.4 (-2.3%) |
-| 200 | 540 | 100 | 581.0 (+7.6%) | 546.1 (+1.1%) | 525.1 (-2.8%) | 587.2 (+8.7%) | 551.6 (+2.2%) | 530.2 (-1.8%) |
-| 511 | 680 | 256 | 706.1 (+3.8%) | 685.3 (+0.8%) | 672.2 (-1.2%) | 709.7 (+4.4%) | 688.7 (+1.3%) | 675.4 (-0.7%) |
-| 639 | 697 | 320 | 726.2 (+4.2%) | 708.5 (+1.6%) | 697.2 (+0.0%) | 729.2 (+4.6%) | 711.4 (+2.1%) | 700.0 (+0.4%) |
-| 799 | 720 | 400 | 743.0 (+3.2%) | 728.2 (+1.1%) | 718.6 (-0.2%) | 745.6 (+3.6%) | 730.6 (+1.5%) | 721.0 (+0.1%) |
-| 1,022 | 737 | 512 | 758.5 (+2.9%) | 746.3 (+1.3%) | 738.4 (+0.2%) | 760.5 (+3.2%) | 748.3 (+1.5%) | 740.4 (+0.5%) |
-| 2,045 | 765 | 1024 | 787.7 (+3.0%) | 781.1 (+2.1%) | 776.7 (+1.5%) | 788.8 (+3.1%) | 782.2 (+2.2%) | 777.8 (+1.7%) |
-| 4,090 | 787 | 2048 | 803.1 (+2.0%) | 799.7 (+1.6%) | 797.4 (+1.3%) | 803.7 (+2.1%) | 800.2 (+1.7%) | 798.0 (+1.4%) |
-| **range below 64 ops/B** | | | -22% to -9% | -31% to -19% | -22% to -9% | -10% to -4% | -21% to -15% | -10% to -4% |
-| **range from 64 ops/B up** | | | +2% to +10% | -2% to +2% | -4% to +2% | +2% to +12% | -1% to +3% | -2% to +2% |
+| 16 | 115 | 8 | 91.0 (-20.9%) | 80.9 (-29.6%) | 91.0 (-20.9%) | 104.9 (-8.8%) | 91.7 (-20.3%) | 104.9 (-8.8%) |
+| 32 | 192 | 16 | 177.1 (-7.8%) | 157.9 (-17.8%) | 177.1 (-7.8%) | 185.9 (-3.3%) | 164.9 (-14.2%) | 185.9 (-3.3%) |
+| 64 | 307 | 32 | 336.1 (+9.3%) | 301.3 (-2.0%) | 297.9 (-3.1%) | 341.6 (+11.1%) | 306.6 (-0.3%) | 303.1 (-1.4%) |
+| 128 | 457 | 64 | 499.3 (+9.2%) | 459.9 (+0.6%) | 436.9 (-4.4%) | 506.6 (+10.8%) | 466.0 (+1.9%) | 442.4 (-3.2%) |
+| 200 | 537 | 100 | 581.0 (+8.1%) | 546.1 (+1.6%) | 525.1 (-2.3%) | 587.2 (+9.3%) | 551.6 (+2.7%) | 530.2 (-1.3%) |
+| 511 | 681 | 256 | 706.1 (+3.7%) | 685.3 (+0.7%) | 672.2 (-1.3%) | 709.7 (+4.2%) | 688.7 (+1.1%) | 675.4 (-0.8%) |
+| 639 | 697 | 320 | 726.2 (+4.2%) | 708.5 (+1.7%) | 697.2 (+0.1%) | 729.2 (+4.7%) | 711.4 (+2.1%) | 700.0 (+0.5%) |
+| 799 | 727 | 400 | 743.0 (+2.2%) | 728.2 (+0.1%) | 718.6 (-1.2%) | 745.6 (+2.5%) | 730.6 (+0.5%) | 721.0 (-0.8%) |
+| 1,022 | 741 | 512 | 758.5 (+2.4%) | 746.3 (+0.8%) | 738.4 (-0.3%) | 760.5 (+2.7%) | 748.3 (+1.0%) | 740.4 (-0.0%) |
+| 2,045 | 772 | 1024 | 787.7 (+2.1%) | 781.1 (+1.2%) | 776.7 (+0.7%) | 788.8 (+2.2%) | 782.2 (+1.4%) | 777.8 (+0.8%) |
+| 4,090 | 792 | 2048 | 803.1 (+1.4%) | 799.7 (+1.0%) | 797.4 (+0.7%) | 803.7 (+1.5%) | 800.2 (+1.1%) | 798.0 (+0.8%) |
+| **range below 64 ops/B** | | | -22% to -8% | -31% to -18% | -22% to -8% | -9% to -3% | -20% to -14% | -9% to -3% |
+| **range from 64 ops/B up** | | | +1% to +9% | -2% to +2% | -4% to +1% | +2% to +11% | -0% to +3% | -3% to +1% |
 
 No simulated point for paper x = 8,179 (M = 4096 needs a 4,096-word store in one bank; the largest store is 4,095 words).
 
 ### Why this swap model
 
-With 32 weight slices, a fixed swap latency cannot match both ends of Fig. 9: IW = 1 with no drain is +12% at its worst from 64 ops/B up, and IW = 10 (fitted to that range) pulls the low end down to -21%. The reason is that IW sits on two paths: before each multiply round (compute) and before the next weight load can start (the LW buffer is free only after the IW). At low intensity the plane waits on weight loads, so a slower IW slows the low end too. At 8 ops/B (M = 4) the paper's 59 TOPS is 222 cycles for the whole matmul; ours: 234 (32 slices, IW = 1, no drain); 270 (32 slices, IW = 10 fitted); 234 (32 slices, current).
+With 32 weight slices, a fixed swap latency cannot match both ends of Fig. 9: IW = 1 with no drain is +11% at its worst from 64 ops/B up, and IW = 10 (fitted to that range) pulls the low end down to -20%. The reason is that IW sits on two paths: before each multiply round (compute) and before the next weight load can start (the LW buffer is free only after the IW). At low intensity the plane waits on weight loads, so a slower IW slows the low end too. At 8 ops/B (M = 4) the paper's 59 TOPS is 222 cycles for the whole matmul; ours: 234 (32 slices, IW = 1, no drain); 270 (32 slices, IW = 10 fitted); 234 (32 slices, current).
 
-The current model keeps IW = 1 but adds a drain: a plane may not swap until 20 cycles after its last multiply, the time that vector takes to leave the array (20 = the ABC latency already in the table). This cost is only on the compute path. When rounds are short it overlaps the wait for the next tile, so the low end is unchanged; when rounds run back to back it adds to every round. With 32 slices it is -10% to -4% below 64 ops/B and -2% to +2% from 64 ops/B up. Nothing in it is fitted to the paper; it is still an assumption [A], since the paper does not say whether the array can swap weights while a multiply is still in flight.
+The current model keeps IW = 1 but adds a drain: a plane may not swap until 20 cycles after its last multiply, the time that vector takes to leave the array (20 = the ABC latency already in the table). This cost is only on the compute path. When rounds are short it overlaps the wait for the next tile, so the low end is unchanged; when rounds run back to back it adds to every round. With 32 slices it is -9% to -3% below 64 ops/B and -3% to +1% from 64 ops/B up. Nothing in it is fitted to the paper; it is still an assumption [A], since the paper does not say whether the array can swap weights while a multiply is still in flight.
 
 Open gaps:
-* Lowest intensities (8 and 16 ops/B, -5% and -10%): going from M = 4 to M = 8 costs us 16 cycles (each plane streams 4 x M rows) and the paper about 4. Not explained yet. The paper values were transcribed from an earlier chart, not re-read from the PDF, so they are checked first.
-* Highest intensity: the paper reaches 787 TOPS (96% of peak) at 4,090 ops/B and we reach 798 (97%), +1.4%. Within the error of reading values off a figure; no cause identified.
+* Lowest intensities (8 and 16 ops/B, -5% and -9%): going from M = 4 to M = 8 costs us 16 cycles (each plane streams 4 x M rows) and the paper about 6. This most likely is a weight-delivery limit (inference): the paper loads weights with all 32 streams per direction, filling both planes of a hemisphere at once (409,600 weights in under 40 cycles, p. 152), while our LW uses 16 streams and the two planes of a hemisphere share one set of weight slices. Spreading the weights from 16 to 32 slices already moves this point from -22% to -5%; modeling the 32-stream load is the remaining step. The paper values are not the cause: they were re-digitized from the PDF (`planning/digitize_fig9.py`) and agree with the earlier transcription within 1%.
+* Highest intensity: the paper reaches 792 TOPS (97% of peak) at 4,090 ops/B and we reach 798 (97%), +0.8%. Within the +-2.5% error of reading values off the figure.
+
+### Second check: the paper's hand-generated series
+
+Fig. 9 has two series. The one above is "Compiler-generated" (weights in MEM43, next to the MXM). The other, "Hand-generated code", places weights in MEM22, mid-hemisphere (`planning/paper_fig9_hand.csv`; its markers above 511 ops/B are hidden behind the red ones). Nothing in our model was fitted to it, and our weights mid-hemisphere (MEM14-29) placement is the closest match: 8 ops/B -8%, 16 ops/B -1%, 32 ops/B +3%, 64 ops/B +0%, 128 ops/B -3%, 200 ops/B -2%, 511 ops/B +5%. Every point is within 8% of the paper, including the low end.
 
 ![roofline](figures/roofline.png)
 

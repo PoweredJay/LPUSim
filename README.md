@@ -67,9 +67,15 @@ weight loads, so IW = 10 fixed the middle but slowed the low end. The drain only
 after a multiply: when rounds are short it overlaps the wait for the next tile and costs nothing,
 and when rounds run back to back it adds 20 cycles per round. It is not fitted to the paper but is
 still an assumption: the paper does not say whether the array can swap weights while a multiply is
-in flight. Open gaps: -5% and -10% at 8 and 16 ops/B (going from M = 4 to 8 costs us 16 cycles, the
-paper about 4; the paper values were transcribed from an earlier chart and will be re-read from the
-PDF), and about +1.5% at the high end. Full tables: `results/REPORT.md`.
+in flight.
+
+The paper values are digitized from the PDF's Fig. 9 image (`planning/digitize_fig9.py`, +-2.5% per
+point). Fig. 9 has two series: compiler-generated (weights next to the MXM, compared above) and
+hand-generated (weights mid-hemisphere). Our mid-hemisphere placement matches the hand-generated
+series within 8% at every point, with nothing fitted to it. Open gap: -5% and -9% at 8 and 16 ops/B
+against the compiler-generated series, most likely weight delivery (the paper loads both planes of a
+hemisphere at once over 32 streams; our LW uses 16). The high end is +1%, inside the reading error.
+Full tables: `results/REPORT.md`.
 
 ### Latency sensitivity (`results/figures/latency_sensitivity.png`)
 
